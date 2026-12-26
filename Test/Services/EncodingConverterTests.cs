@@ -155,7 +155,7 @@ public class EncodingConverterTests : IDisposable
     }
 
     [Fact]
-    public async Task ConvertAsync_UnknownEncoding_CopiesAsIsAndCountsAsCopied()
+    public async Task ConvertAsync_UnknownEncoding_FailsWithoutPollutingOutput()
     {
         var filePath = Path.Combine(_sourceDir, "data.bin");
         var originalBytes = new byte[] { 0x00, 0x01, 0x02, 0x00, 0xFF };
@@ -176,16 +176,19 @@ public class EncodingConverterTests : IDisposable
             new List<FileConversionItem> { item },
             _sourceDir, _outputDir, new UTF8Encoding(false));
 
-        var copiedBytes = File.ReadAllBytes(Path.Combine(_outputDir, "data.bin"));
-        Assert.Equal(originalBytes, copiedBytes);
-        Assert.Equal(ConversionStatus.Copied, item.Status);
-        Assert.Equal("检测失败，原样复制", item.StatusMessage);
-        Assert.Equal(1, summary.Copied);
+        // Non-binary file with unknown encoding must fail loudly instead of placing
+        // unconverted legacy bytes into a tree the user expects to be UTF-8.
+        Assert.False(File.Exists(Path.Combine(_outputDir, "data.bin")));
+        Assert.Equal(originalBytes, File.ReadAllBytes(filePath));
+        Assert.Equal(ConversionStatus.Failed, item.Status);
+        Assert.Equal(Res.Conv_UnknownCopy, item.StatusMessage);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(0, summary.Copied);
         Assert.Equal(0, summary.Success);
     }
 
     [Fact]
-    public async Task ConvertAsync_UndecodableSource_CopiesOriginalInsteadOfGarbage()
+    public async Task ConvertAsync_UndecodableSource_FailsInsteadOfCopyingInvalidBytes()
     {
         var filePath = Path.Combine(_sourceDir, "broken.txt");
         // 0xC3 starts a 2-byte UTF-8 sequence but 0x28 is not a continuation byte;
@@ -209,15 +212,16 @@ public class EncodingConverterTests : IDisposable
             new List<FileConversionItem> { item },
             _sourceDir, _outputDir, Encoding.GetEncoding("GBK"));
 
-        var outputBytes = File.ReadAllBytes(Path.Combine(_outputDir, "broken.txt"));
-        Assert.Equal(originalBytes, outputBytes);
-        Assert.Equal(ConversionStatus.Copied, item.Status);
-        Assert.Equal("解码失败，原样复制", item.StatusMessage);
-        Assert.Equal(1, summary.Copied);
+        Assert.False(File.Exists(Path.Combine(_outputDir, "broken.txt")));
+        Assert.Equal(originalBytes, File.ReadAllBytes(filePath));
+        Assert.Equal(ConversionStatus.Failed, item.Status);
+        Assert.Equal(Res.Conv_DecodeFailed, item.StatusMessage);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(0, summary.Copied);
     }
 
     [Fact]
-    public async Task ConvertAsync_UnrepresentableTarget_CopiesOriginalInsteadOfGarbage()
+    public async Task ConvertAsync_UnrepresentableTarget_FailsInsteadOfLeavingSourceEncoding()
     {
         var filePath = Path.Combine(_sourceDir, "chinese.txt");
         var utf8 = new UTF8Encoding(false);
@@ -238,11 +242,12 @@ public class EncodingConverterTests : IDisposable
             new List<FileConversionItem> { item },
             _sourceDir, _outputDir, Encoding.ASCII);
 
-        var outputBytes = File.ReadAllBytes(Path.Combine(_outputDir, "chinese.txt"));
-        Assert.Equal(File.ReadAllBytes(filePath), outputBytes);
-        Assert.Equal(ConversionStatus.Copied, item.Status);
-        Assert.Equal("目标编码无法表示部分字符，原样复制", item.StatusMessage);
-        Assert.Equal(1, summary.Copied);
+        Assert.False(File.Exists(Path.Combine(_outputDir, "chinese.txt")));
+        Assert.Equal(new UTF8Encoding(false).GetBytes("你好世界"), File.ReadAllBytes(filePath));
+        Assert.Equal(ConversionStatus.Failed, item.Status);
+        Assert.Equal(Res.Conv_EncodeFailed, item.StatusMessage);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(0, summary.Copied);
     }
 
     [Fact]

@@ -703,6 +703,81 @@ public class MainViewModelTests : IDisposable
             name => Assert.NotNull(EncodingDetector.ResolveName(name)));
     }
 
+    [Fact]
+    public async Task GbkDegreeSymbol_InPlaceToUtf8_ConvertsCleanlyAndRefreshesEncoding()
+    {
+        var dir = Path.Combine(_tempDir, "gbk-degree");
+        Directory.CreateDirectory(dir);
+        const string expected = "TSNS_TEMP = %ld °C\r\n";
+        var path = Path.Combine(dir, "tsns.c");
+        File.WriteAllBytes(path, Encoding.GetEncoding(936).GetBytes(expected));
+
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = dir;
+        vm.SelectedEncoding = vm.AvailableEncodings.First(e => e.DisplayName == "UTF-8 (无 BOM)");
+        vm.IsOverwriteInPlace = true;
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        var item = Assert.Single(vm.FileItems);
+        Assert.NotEqual("IBM866", item.DetectedEncoding);
+
+        await vm.ConvertCommand.ExecuteAsync(null);
+
+        Assert.Equal(ConversionStatus.Success, item.Status);
+        Assert.Equal(expected, new UTF8Encoding(false, true).GetString(File.ReadAllBytes(path)));
+        Assert.Equal(EncodingDetector.Utf8NoBomName, item.DetectedEncoding);
+
+        // Running again must keep the file identical.
+        await vm.ConvertCommand.ExecuteAsync(null);
+        Assert.Equal(expected, new UTF8Encoding(false, true).GetString(File.ReadAllBytes(path)));
+    }
+
+    [Fact]
+    public async Task UnrepresentableFile_AppearsInExpandedFailedSection_NotInCopied()
+    {
+        var dir = Path.Combine(_tempDir, "unrepresentable");
+        Directory.CreateDirectory(dir);
+        var gbkPath = Path.Combine(dir, "cn.txt");
+        File.WriteAllBytes(gbkPath, Encoding.GetEncoding(936).GetBytes("这是一段用于测试中文转 ASCII 时目标无法表示的文本。"));
+        File.WriteAllText(Path.Combine(dir, "ascii.txt"), "plain ascii\r\n");
+
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = dir;
+        vm.SelectedEncoding = vm.AvailableEncodings.First(e => e.DisplayName == "ASCII");
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        await vm.ConvertCommand.ExecuteAsync(null);
+
+        Assert.NotNull(vm.Summary);
+        Assert.True(vm.Summary!.Failed >= 1, "Chinese to ASCII must report failures.");
+        Assert.True(vm.Summary.Copied == 0, "Failed files must not be counted as ordinary copies.");
+
+        var failedSection = Assert.Single(vm.ReportSections, s => s.Title == Encodex.Resources.Res.VM_FailedSection);
+        Assert.True(failedSection.IsExpanded, "Failed report section must auto-expand when failures exist.");
+        Assert.Contains(failedSection.Files, f => f.Contains("cn.txt"));
+
+        // Source file was not modified in non-in-place mode.
+        Assert.Equal("这是一段用于测试中文转 ASCII 时目标无法表示的文本。",
+            Encoding.GetEncoding(936).GetString(File.ReadAllBytes(gbkPath)));
+    }
+
+    [Fact]
+    public async Task TargetEncodingColumn_TracksSelectedEncodingAfterScan()
+    {
+        var dir = Path.Combine(_tempDir, "target-col");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "hello");
+
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = dir;
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        var newTarget = vm.AvailableEncodings.First(e => e.DisplayName == "GBK");
+        vm.SelectedEncoding = newTarget;
+
+        Assert.All(vm.FileItems, i => Assert.Equal("GBK", i.TargetEncoding));
+    }
+
     // ---- 设置恢复的更多分支 ----
 
     [Fact]

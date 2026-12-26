@@ -185,12 +185,14 @@ public class EncodingConverter
         };
     }
 
-    /// <summary>Copies every selected source file into a fresh temp backup folder,
-    /// preserving the relative directory structure. Per-file failures (locked,
-    /// unreadable) mark the item Failed for the report and return the item in the
-    /// failed set, so the caller can exclude it from the in-place rewrite instead of
-    /// aborting the whole backup pass. Only <see cref="FileConversionItem.IsBinary"/>
-    /// files are skipped — they are never rewritten, so a backup would be wasted IO.
+    /// <summary>Copies every selected source file that may be rewritten into a fresh
+    /// temp backup folder, preserving the relative directory structure. Per-file
+    /// failures (locked, unreadable) mark the item Failed for the report and return
+    /// the item in the failed set, so the caller can exclude it from the in-place
+    /// rewrite instead of aborting the whole backup pass. Only binary items that do
+    /// not have a manually corrected encoding are skipped — anything ConvertOneAsync
+    /// could rewrite MUST be backed up first (a file misclassified as binary at scan
+    /// time and manually given an encoding by the user is one such file).
     /// Progress covers the backup phase (offset 0); the conversion phase continues
     /// from ConvertAsync's progressOffset. Files are copied concurrently: the pass is
     /// disk-bound and a serial walk dominates the total time on large trees.</summary>
@@ -228,10 +230,10 @@ public class EncodingConverter
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    // Binary files are never rewritten in place, so copying them would
-                    // be wasted IO; they still advance progress so the caller's
-                    // backup/progress offset chain stays intact.
-                    if (!item.IsBinary)
+                    // Pure binary items (no corrected encoding) are never rewritten
+                    // in place, so copying them would be wasted IO. Everything else
+                    // is backed up, matching ConvertOneAsync's rewrite condition.
+                    if (!IsSkippedBinary(item))
                     {
                         var sourcePath = Path.Combine(sourceDirectory, item.RelativePath);
                         var backupPath = Path.Combine(backupDirectory, item.RelativePath);
@@ -302,8 +304,7 @@ public class EncodingConverter
             {
                 // Binary files are copied as-is into a separate output tree so that
                 // tree stays complete; skipping the copy would silently drop them.
-                // They are still reported (and counted) as Skipped, because no
-                // encoding rewrite happened — "copied" would overstate the work.
+                // They are reported as Skipped because no encoding rewrite happened.
                 if (item.IsBinary)
                 {
                     if (!overwriteInPlace)
@@ -313,12 +314,26 @@ public class EncodingConverter
                     return ConvertOutcome.Skipped;
                 }
 
-                // Unknown but non-binary: nothing to convert, keep the file as-is.
-                if (!overwriteInPlace)
-                    CopyFile(sourcePath, outputPath);
-                item.Status = ConversionStatus.Copied;
+                // Empty files carry no encoding bytes: copying them is exact in any
+                // encoding and must not fail a batch.
+                if (new FileInfo(sourcePath).Length == 0)
+                {
+                    if (!overwriteInPlace)
+                        CopyFile(sourcePath, outputPath);
+                    item.Status = ConversionStatus.Skipped;
+                    item.StatusMessage = Res.Conv_EmptyFile;
+                    return ConvertOutcome.Skipped;
+                }
+
+                // Non-empty text file whose encoding is unknown: NEVER copy raw
+                // legacy bytes into a tree the user expects to be target-encoded,
+                // and NEVER report it as an ordinary copy. Report it as Failed so
+                // the GUI shows it under failures and the CLI exits non-zero; the
+                // source file itself stays untouched (user can fix the encoding in
+                // the file list and re-run).
+                item.Status = ConversionStatus.Failed;
                 item.StatusMessage = Res.Conv_UnknownCopy;
-                return ConvertOutcome.Copied;
+                return ConvertOutcome.Failed;
             }
 
             var target = GetStrictEncoding(targetEncoding);
@@ -335,22 +350,38 @@ public class EncodingConverter
             {
                 sourceStream = new FileStream(
                     sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, BufferSize, useAsync: true);
-                var sourceHasBom = await DetectBomAsync(sourceStream, cancellationToken);
+                int bomByteLength = await ReadBomLengthAsync(sourceStream, cancellationToken);
+                bool sourceHasBom = bomByteLength > 0;
                 sourceStream.Seek(0, SeekOrigin.Begin);
 
                 // Same code page and same BOM intent: copying is exactly what a
-                // conversion would produce, so skip the decode/re-encode round-trip.
+                // conversion would produce, so skip the decode/re-encode round-trip —
+                // but only after verifying the ENTIRE source really decodes strictly
+                // in that encoding. Without verification a file mislabeled "utf-8"
+                // that still holds GBK bytes would be copied and called "same encoding".
                 if (sourceEncoding.CodePage == target.CodePage && sourceHasBom == targetHasBom)
                 {
-                    if (!overwriteInPlace)
+                    sourceStream.Seek(bomByteLength, SeekOrigin.Begin);
+                    bool decodable = await IsStreamDecodableAsync(
+                        sourceStream, sourceEncoding, cancellationToken);
+                    if (decodable)
                     {
-                        await CopyStreamAsync(sourceStream, outputPath, cancellationToken);
-                        PreserveTimestamps(sourcePath, outputPath);
+                        sourceStream.Seek(0, SeekOrigin.Begin);
+                        if (!overwriteInPlace)
+                        {
+                            await CopyStreamAsync(sourceStream, outputPath, cancellationToken);
+                            PreserveTimestamps(sourcePath, outputPath);
+                        }
+                        item.Status = ConversionStatus.Skipped;
+                        item.StatusMessage = Res.Conv_SameCopy;
+                        return ConvertOutcome.Skipped;
                     }
-                    item.Status = ConversionStatus.Skipped;
-                    item.StatusMessage = Res.Conv_SameCopy;
-                    return ConvertOutcome.Skipped;
                 }
+
+                // Strip the physical BOM bytes from the byte stream before decoding.
+                // Decoding a BOM with a mismatched single-byte encoding (e.g. Latin-1
+                // on EF BB BF) produces "ï»¿" text that strict decoding never catches.
+                sourceStream.Seek(bomByteLength, SeekOrigin.Begin);
 
                 // The source is gone once the temp file replaces it, so its timestamps
                 // must be captured before the rewrite — reading them afterwards would
@@ -365,13 +396,6 @@ public class EncodingConverter
 
                 if (!TryReplaceFile(tempPath, outputPath, out var replaceError))
                 {
-                    // Non-in-place mode still owns an untouched source: copy it across
-                    // so the output tree stays complete even though this file failed.
-                    if (!overwriteInPlace)
-                    {
-                        try { CopyFile(sourcePath, outputPath); } catch { }
-                    }
-
                     // TryReplaceFile restores the original from its backup, so the
                     // destination normally still holds the pre-conversion bytes. Only
                     // when it does not is the scratch file worth keeping.
@@ -403,28 +427,23 @@ public class EncodingConverter
         }
         catch (DecoderFallbackException)
         {
-            // Source bytes that cannot be decoded: copying is safer than emitting garbage.
-            if (!overwriteInPlace)
-                CopyFile(sourcePath, outputPath);
-            item.Status = ConversionStatus.Copied;
+            // Source bytes that cannot be decoded with the selected encoding.
+            // Fail loudly and write nothing: emitting mojibake or silently dropping
+            // unconverted legacy bytes into the output tree are both forbidden.
+            item.Status = ConversionStatus.Failed;
             item.StatusMessage = Res.Conv_DecodeFailed;
-            return ConvertOutcome.Copied;
+            return ConvertOutcome.Failed;
         }
         catch (EncoderFallbackException)
         {
-            // Characters the target encoding cannot represent: same treatment.
-            if (!overwriteInPlace)
-                CopyFile(sourcePath, outputPath);
-            item.Status = ConversionStatus.Copied;
+            // Characters the target encoding cannot represent (e.g. Chinese or °C
+            // converting to ASCII): fail instead of writing '?' or raw source bytes.
+            item.Status = ConversionStatus.Failed;
             item.StatusMessage = Res.Conv_EncodeFailed;
-            return ConvertOutcome.Copied;
+            return ConvertOutcome.Failed;
         }
         catch (Exception ex)
         {
-            if (!overwriteInPlace)
-            {
-                try { CopyFile(sourcePath, outputPath); } catch { }
-            }
             item.Status = ConversionStatus.Failed;
             item.StatusMessage = ex.Message;
             return ConvertOutcome.Failed;
@@ -574,9 +593,63 @@ public class EncodingConverter
         while ((charsRead = await reader.ReadAsync(buffer, 0, buffer.Length)) > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // Embedded NUL bytes in non-UTF-16/32 text usually mean the source was
+            // misdetected (e.g. UTF-16 bytes fed to an ASCII-compatible decoder, or
+            // binary data) — never emit NUL-poisoned "text" silently.
+            if (!IsUtf16Or32(sourceEncoding) && ContainsNullChar(buffer, charsRead))
+                throw new DecoderFallbackException();
             await writer.WriteAsync(buffer, 0, charsRead);
         }
         await writer.FlushAsync();
+    }
+
+    private static bool ContainsNullChar(char[] buffer, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (buffer[i] == '\0')
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsUtf16Or32(Encoding encoding)
+        => encoding.CodePage is 1200 or 1201 or 12000 or 12001;
+
+    /// <summary>True for binary items that have not been given a concrete encoding
+    /// by the user. Both the backup pass and ConvertOneAsync use this predicate so
+    /// anything that can be rewritten in place is guaranteed to be backed up first.</summary>
+    private static bool IsSkippedBinary(FileConversionItem item)
+        => item.IsBinary && GetStrictEncodingFromName(item.DetectedEncoding) == null;
+
+    /// <summary>Strictly decodes an entire stream (positioned at the first byte to
+    /// decode) with no side effects, used to verify same-encoding skip copies. Also
+    /// rejects embedded NUL characters for non-UTF-16/32 encodings.</summary>
+    private static async Task<bool> IsStreamDecodableAsync(
+        Stream stream, Encoding sourceEncoding, CancellationToken cancellationToken)
+    {
+        var decoder = sourceEncoding.GetDecoder();
+        var byteBuffer = new byte[BufferSize];
+        var charBuffer = new char[BufferSize + 4];
+        bool checkNulls = !IsUtf16Or32(sourceEncoding);
+
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(byteBuffer, 0, byteBuffer.Length, cancellationToken)) > 0)
+            {
+                int written = decoder.GetChars(byteBuffer, 0, read, charBuffer, 0, flush: false);
+                if (checkNulls && ContainsNullChar(charBuffer, written))
+                    return false;
+            }
+            // flush: true surfaces a truncated trailing multibyte sequence at EOF.
+            int tail = decoder.GetChars(Array.Empty<byte>(), 0, 0, charBuffer, 0, flush: true);
+            return !checkNulls || !ContainsNullChar(charBuffer, tail);
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Folder name for an output directory; distinguishes BOM variants that
@@ -585,23 +658,14 @@ public class EncodingConverter
     public static string GetEncodingFolderName(Encoding encoding)
         => encoding.GetPreamble().Length > 0 ? encoding.WebName + "-bom" : encoding.WebName;
 
-    /// <summary>Reads the head of an already-open stream and reports whether it starts
-    /// with a byte-order mark. The caller rewinds the stream afterwards, so the same
-    /// handle can be reused for the actual conversion.</summary>
-    private static async Task<bool> DetectBomAsync(Stream stream, CancellationToken cancellationToken)
+    /// <summary>Reads the head of an already-open stream and returns the byte length
+    /// of its physical BOM (0 when absent). The caller seeks the stream explicitly
+    /// afterwards so the same handle serves skip-copy, validation and conversion.</summary>
+    private static async Task<int> ReadBomLengthAsync(Stream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[4];
         int read = await stream.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
-
-        if (read >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF)
-            return true;
-        if (read >= 4 && buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0xFE && buffer[3] == 0xFF)
-            return true;
-        if (read >= 4 && buffer[0] == 0xFF && buffer[1] == 0xFE && buffer[2] == 0x00 && buffer[3] == 0x00)
-            return true;
-        if (read >= 2 && ((buffer[0] == 0xFF && buffer[1] == 0xFE) || (buffer[0] == 0xFE && buffer[1] == 0xFF)))
-            return true;
-        return false;
+        return EncodingDetector.GetPhysicalBomLength(buffer, read);
     }
 
     /// <summary>Streams the source straight into the output without decoding, for the

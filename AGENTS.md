@@ -63,6 +63,39 @@ Encodex.slnx
 - **重复转换安全**：原地转换成功后自动重新检测被改写文件的编码（`MainViewModel.RefreshDetectedEncodingsAsync`，
   仅 `overwriteInPlace`、仅 `Success` 项、后台线程执行）；刷新失败则置 `HasConverted` 锁定「执行转换」
   （`CanConvert`）直至重新扫描。`Reset` 会清空 `_unmatchedFiles` / `HasConverted` / `IsOverwriteInPlace` / `SelectedFileItem`。
+- **防乱码第一原则（检测与转换的硬性契约，改动前必读）**：
+  - 检测（`EncodingDetector`）：BOM 优先 → 含 NUL 走严格 UTF-32/16 + 文本门限（不过则判 `IsBinary`，绝不改写）→ 纯 ASCII
+    返回 `"us-ascii"` → 其余非 NUL 文本走**多候选严格解码 + 语言/字频均分打分 + 按非 ASCII 字节证据量缩放的 Ude 先验**。
+    **绝不直接信任 Ude 的单一结果**（Ude 会把 GBK 的 `°`（`A1 E3`）误判成 `IBM866` 解出西里尔 `бу`，转 UTF-8 为 `D0 B1 D1 83`，
+    在 GBK 编辑器里显示为 `斜褍`；也会把短 `中文` 判成 `KOI8-R`、把短韩文判成 `KOI8-R`/`windows-1252`、把一些 GBK 字误判成 UTF-8）。
+    - 打分要素：常用汉字字频（`TopChineseChars` 3.6 > `CommonHanzi` 2.7 > 生僻 1.0）、韩文常用音节（`CommonKoreanSyllables` 3.6 > 随机音节 2.0）、
+      中文常用标点、拉丁符号/货币/引号/破折号（`©` `£` `€` `·` `—` `“”` `«»` `×` `÷` `½` `§` 等）、标准希腊字母、希伯来/阿拉伯/泰文区块；
+      西里尔只承认常用俄/乌/白俄字母（古西里尔字母属误读签名），并要求元音比例与非 ASCII 字符中西里尔占比 ≥70% 且无古西里尔字母。
+    - 候选：核心 UTF-8/GBK/GB18030/Big5/Shift-JIS/EUC-KR/EUC-JP/windows-1252/iso-8859-1；**windows-1251 与 IBM866 始终参与竞争**
+      （Ude 对短俄文常报 `x-mac-cyrillic` 等错误名字，不能因此漏掉 cp1251/cp866）；其他允许码页仅在 Ude 报告且置信度 ≥0.5 时加入。
+      排除 `HZ-GB-2312`/`ISO-2022-*`/`UTF-7`/`x-*` 等状态转义或未知编码。
+    - UTF-8 快路径：严格 UTF-8 且含 ≥1 个 3 字节/增补字符并得分 ≥2.5 直接判 UTF-8；仅 2 字节 UTF-8 需 Ude=UTF-8（≥0.45）且得分 ≥1.5，
+      同时拒绝“主要是古西里尔/组合字符”的假 UTF-8，且希伯来/阿拉伯占主导时要求 Ude 置信度 ≥0.7（真实 UTF-8 希伯来/阿拉伯 Ude 为 0.94–1.0，
+      GBK 偶然碰撞只有 ~0.5）。
+    - 安全兜底：最佳候选总分低于阈值（Ude 有结果 1.2，Ude 无结果 2.5）或全部候选严格解码失败时，不猜编码：
+      前者返回 `EncodingName = null`（未知，非二进制 → 转换器报 Failed 且不改源文件），后者返回 `IsBinary = true`。
+    - 检测器能输出的所有名字都在 `EncodingDetector.AllDetectedEncodingNames`（也是 `MainViewModel.AvailableDetectedEncodings`）中且能被 `ResolveName` 解析。
+  - 采样：`Detect(string)`/`Detect(byte[])` 在头部 64KB 为纯 ASCII 且内容更大时，从 64KB 后、中点、末尾各补采最多 16KB 切片；
+    每个切片**单独**按候选编码严格解码（起点尝试跳过 0–3 字节找对齐，末尾切片 flush=true 拒绝截断残字节），再用 `\n` 拼接已解码文本打分——
+    绝不能把原始切片直接拼成一个字节数组送严格解码（切片边界切断多字节字符会淘汰正确候选，导致误判为 windows-1252）。两个 `Detect` 重载行为必须一致。
+  - 转换（`EncodingConverter.ConvertOneAsync`）：
+    - 解码前**从字节流精确跳过物理 BOM 长度**（`GetPhysicalBomLength`），防止 `EF BB BF` 被 Latin-1 解成 `ï»¿` 写进正文；
+      目标 BOM 只由目标编码 `GetPreamble()` 决定。
+    - 同编码跳过（`Skipped`）前必须用 `IsStreamDecodableAsync` 对**全文严格解码验证**（拒绝 C0/C1 非空白控制字符比例异常与 NUL 字符），
+      禁止把标错编码的文件盲目原样复制。
+    - 非 UTF-16/32 源出现 NUL 字符（`U+0000`）视为解码失败（防 UTF-16/二进制被误当单字节文本写入 NUL）。
+    - **解码失败 / 目标编码无法表示 / 非空非二进制但源编码未知：一律 `Status = Failed`、计入 `summary.Failed`（CLI 退出码为 1），
+      原地模式不改源文件，非原地模式绝不把未转换源字节复制进输出目录**（也绝不覆盖输出目录已有同名文件）。报告页失败区自动展开。
+    - 二进制跳过由 `IsSkippedBinary(item)`（`item.IsBinary` 且无有效手动编码）统一判定：备份条件与改写条件共用同一谓词——
+      扫描误判为二进制但用户手动指定了编码的文件**会先备份再改写**；纯二进制文件跳过且在非原地输出树中原样复制。
+    - 空文件（0 字节）即使 `DetectedEncoding == null` 也按 `Skipped`（`Res.Conv_EmptyFile`）处理，不算失败。
+  - 预览（`PreviewWindow`）与转换同口径：剥离物理 BOM 字节后用严格解码 `GetChars(flush: false)`，目标 HexDump 包含目标 `GetPreamble()`。
+  - `FileConversionItem.DetectedEncoding` 与 `TargetEncoding` 是 `[ObservableProperty]`（手动纠错与原地改写后刷新必须通知 UI）。
 - 扩展名校验统一走纯函数 `ExtensionProfile.TryNormalize`（共享于 `MainViewModel.TryAddExtension` 与 CLI），
   去重以 `ExtensionOptions` 为准，不再有第二份易失同步的 profile 状态；`Matches` 用大小写不敏感的
   `HashSet` 常数级查找；`FileScanner.SkippedDirectories` 同样是 `HashSet`。
@@ -143,10 +176,11 @@ dotnet test Test\Encodex.Tests.csproj -c Release   # 运行测试
 - `net481` 限制：无 `System.Index`/`Range`（测试勿用 `list[^1]`）；无 `File.Move` overwrite 重载（改用
   `File.Replace` 做原子替换）、无 `Path.GetRelativePath`（用 `PathHelper`）、无 `Stream.ReadExactly`；
   `Encoding.GetEncoding("utf-16LE")` 等别名可用。
-- 短文本（几字节）Ude 检测不可靠（返回 null → 原样复制）；CLI/检测相关测试需用足够长的中文样本。
+- 短文本（几字节到一两字）在任何统计检测器下都存在编码网格重叠的二义性（尤其 GBK 与 Big5 常用字重叠区）；本项目的多候选打分在
+  常规中文短句/工程符号上已验证高准确率（见 `AntiMojibakeRegressionTests`），但仍鼓励用户在拿不准时用「预览选中文件」确认。
 - 无 BOM 的 UTF-16/32 分支只在样本含 0x00 时进入，且要求零字节密度 ≥1%（≥4 个零字节），
   防止「普通文本里混入一两个 NUL」被当成 UTF-16 解码后静默改写；因此**完全不含 0x00 的纯中文
-  UTF-16**（如全为 U+4E2D）与 ASCII/GBK 字节同形，按设计不识别、转换时原样复制，属已知限制。
+  UTF-16**（如全为 U+4E2D 且长段无换行）可能被判为二进制而跳过（不写入、不改源文件），属已知安全限制。
 - 检测结果统一用对称编码名（`utf-16LE`/`utf-16BE`/`utf-32LE`/`utf-32BE`），转换端 `GetEncoding` 均能解析；
   `UnicodeEncoding(false).WebName` 是 `utf-16`（无 LE 后缀），勿用它做显示名。
 - 更新器与更新服务属高危链路：改参数转义、路径穿越防护、SHA 校验、自替换回滚时必须保留/更新对应测试。

@@ -95,10 +95,11 @@
   <data name="VM_MandatoryUpdate" xml:space="preserve"><value>发现强制更新版本（当前 v{1} → 最新 v{0}）。
 
 点击确定立即开始下载并安装。</value></data>
-  <data name="Conv_UnknownCopy" xml:space="preserve"><value>检测失败，原样复制</value></data>
+  <data name="Conv_UnknownCopy" xml:space="preserve"><value>无法可靠识别源编码，已中止转换以防乱码（源文件未改动，可手动指定编码后重试）</value></data>
   <data name="Conv_SameCopy" xml:space="preserve"><value>编码相同，原样复制</value></data>
-  <data name="Conv_DecodeFailed" xml:space="preserve"><value>解码失败，原样复制</value></data>
-  <data name="Conv_EncodeFailed" xml:space="preserve"><value>目标编码无法表示部分字符，原样复制</value></data>
+  <data name="Conv_DecodeFailed" xml:space="preserve"><value>源字节与指定编码不符，已中止转换以防乱码（源文件未改动）</value></data>
+  <data name="Conv_EncodeFailed" xml:space="preserve"><value>目标编码无法表示部分字符，已中止转换以防乱码（源文件未改动）</value></data>
+  <data name="Conv_EmptyFile" xml:space="preserve"><value>空文件，无需转换</value></data>
   <data name="Conv_BackupFailed" xml:space="preserve"><value>备份失败，已跳过该文件</value></data>
   <data name="Conv_ReplaceFailed" xml:space="preserve"><value>文件替换失败</value></data>
   <data name="Conv_TempKept" xml:space="preserve"><value>替换失败且原文件未能恢复，转换结果保留在 {0}</value></data>
@@ -117,13 +118,13 @@
   <data name="Upd_DialogTitle" xml:space="preserve"><value>Encodex 更新</value></data>
   <data name="Prev_Title" xml:space="preserve"><value>转换预览 - {0}</value></data>
   <data name="Prev_File" xml:space="preserve"><value>文件: {0}</value></data>
-  <data name="Prev_UnknownEncoding" xml:space="preserve"><value>检测编码: {0}（无法识别，转换时该文件将被原样复制）</value></data>
+  <data name="Prev_UnknownEncoding" xml:space="preserve"><value>检测编码: {0}（无法识别源编码，转换时该文件将报错跳过以防乱码）</value></data>
   <data name="Prev_Unknown" xml:space="preserve"><value>未知</value></data>
   <data name="Prev_EncodingInfo" xml:space="preserve"><value>检测编码: {0}  →  目标编码: {1}</value></data>
   <data name="Prev_ReadFailed" xml:space="preserve"><value>无法读取文件: {0}</value></data>
   <data name="Prev_NoPreview" xml:space="preserve"><value>无法预览：源编码未知。</value></data>
-  <data name="Prev_Unrepresentable" xml:space="preserve"><value>（目标编码无法表示源文本中的部分字符，转换时该文件会被原样复制）</value></data>
-  <data name="Prev_DecodeFailed" xml:space="preserve"><value>检测编码无法完整解码该文件，转换时将原样复制</value></data>
+  <data name="Prev_Unrepresentable" xml:space="preserve"><value>（目标编码无法表示源文本中的部分字符，转换时该文件将报错跳过，不会写入乱码）</value></data>
+  <data name="Prev_DecodeFailed" xml:space="preserve"><value>所选编码无法解码该文件片段，转换时该文件将报错跳过以防乱码（可先在文件列表纠正编码）</value></data>
   <data name="Prev_Truncated" xml:space="preserve"><value>...（共 {0} 字节，显示前 {1} 字节）</value></data>
   <data name="Cli_UnknownArg" xml:space="preserve"><value>未知参数: {0}（使用 --help 查看用法）</value></data>
   <data name="Cli_InvalidSrc" xml:space="preserve"><value>错误: --src 必须指向存在的文件夹</value></data>

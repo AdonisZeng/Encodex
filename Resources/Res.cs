@@ -106,6 +106,7 @@ public static class Res
     public static string Conv_SameCopy => Get("Conv_SameCopy");
     public static string Conv_DecodeFailed => Get("Conv_DecodeFailed");
     public static string Conv_EncodeFailed => Get("Conv_EncodeFailed");
+    public static string Conv_EmptyFile => Get("Conv_EmptyFile");
     public static string Conv_BackupFailed => Get("Conv_BackupFailed");
     public static string Conv_ReplaceFailed => Get("Conv_ReplaceFailed");
     public static string Conv_TempKept => Get("Conv_TempKept");

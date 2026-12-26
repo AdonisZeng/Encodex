@@ -67,12 +67,18 @@ public partial class PreviewWindow : Window
         // GetString 会把这种截断也算作非法并抛异常；而 GetChars 传 flush: false
         // 会保留末尾未完成的序列、只对完整且非法的序列抛 DecoderFallbackException，
         // 从而既保持严格，又不误伤正常的截断边界。
-        char[] chars = new char[head.Length + 1];
+        // Skip physical BOM bytes exactly as EncodingConverter does, otherwise the
+        // preview decodes BOM bytes with a mismatched encoding into "ï»¿" or leaks a
+        // leading U+FEFF into TargetPreview's byte dump.
+        int bomLength = EncodingDetector.GetPhysicalBomLength(head, head.Length);
+        int bodyLength = head.Length - bomLength;
+
+        char[] chars = new char[bodyLength + 1];
         int charCount;
         try
         {
             charCount = strictSource.GetDecoder()
-                .GetChars(head, 0, head.Length, chars, 0, flush: false);
+                .GetChars(head, bomLength, bodyLength, chars, 0, flush: false);
         }
         catch (DecoderFallbackException)
         {
@@ -90,7 +96,11 @@ public partial class PreviewWindow : Window
         strict.EncoderFallback = EncoderFallback.ExceptionFallback;
         try
         {
-            var bytes = strict.GetBytes(decoded);
+            var body = strict.GetBytes(decoded);
+            var preamble = targetEncoding.GetPreamble();
+            var bytes = new byte[preamble.Length + body.Length];
+            Array.Copy(preamble, bytes, preamble.Length);
+            Array.Copy(body, 0, bytes, preamble.Length, body.Length);
             TargetPreview.Text = HexDump(bytes, 1024);
         }
         catch (EncoderFallbackException)

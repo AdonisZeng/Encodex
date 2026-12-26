@@ -34,13 +34,7 @@ public partial class MainViewModel : ObservableObject
     private string? _lastBackupDirectory;
 
     /// <summary>Candidates for manually correcting a file's detected encoding.</summary>
-    public string[] AvailableDetectedEncodings { get; } =
-    {
-        EncodingDetector.Utf8NoBomName, EncodingDetector.Utf8BomName,
-        "utf-16LE", "utf-16BE", "utf-32LE", "utf-32BE",
-        "GBK", "GB2312", "GB18030", "Big5", "shift_jis", "euc-kr",
-        "us-ascii", "iso-8859-1"
-    };
+    public string[] AvailableDetectedEncodings { get; } = EncodingDetector.AllDetectedEncodingNames;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand))]
@@ -158,6 +152,16 @@ public partial class MainViewModel : ObservableObject
         }
 
         RestoreSettings();
+    }
+
+    /// <summary>Keep the file list's TargetEncoding column aligned with the selected
+    /// target encoding even when the user changes it after scanning.</summary>
+    partial void OnSelectedEncodingChanged(EncodingOption? value)
+    {
+        if (value == null)
+            return;
+        foreach (var item in FileItems)
+            item.TargetEncoding = value.DisplayName;
     }
 
     public bool CanScan => !string.IsNullOrEmpty(SourceFolderPath) && !IsConverting && !IsScanning;
@@ -651,7 +655,8 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Builds the expandable report sections with concrete file lists.
-    /// Status semantics match the summary counters: "原样复制" items are Copied.
+    /// Status semantics match the summary counters: conversion failures are Failed
+    /// (never Copied); only true byte-for-byte copies / unmatched-file copies are Copied.
     /// <paramref name="overwriteInPlace"/> is the round's snapshot, not the live
     /// checkbox: the mode can be toggled while a conversion runs, and the report
     /// must describe what actually ran.</summary>
@@ -688,7 +693,8 @@ public partial class MainViewModel : ObservableObject
         ReportSections.Clear();
         ReportSections.Add(new ReportSection("✅", Res.VM_SuccessSection, success));
         ReportSections.Add(new ReportSection("⏭️", Res.VM_SkippedSection, skipped));
-        ReportSections.Add(new ReportSection("❌", Res.VM_FailedSection, failed));
+        // Auto-expand failures so encoding mismatches are impossible to miss.
+        ReportSections.Add(new ReportSection("❌", Res.VM_FailedSection, failed) { IsExpanded = failed.Count > 0 });
         ReportSections.Add(new ReportSection("📄", Res.VM_CopiedSection, copied));
         if (notCopied.Count > 0)
             ReportSections.Add(new ReportSection("🚫", Res.VM_NotCopiedSection, notCopied));
