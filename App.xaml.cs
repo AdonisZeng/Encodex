@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using Encodex.Resources;
@@ -52,7 +52,7 @@ namespace Encodex
             var settings = new AppSettingsStore().Load();
             ApplicationThemeManager.Apply(
                 settings.IsLightTheme ? ApplicationTheme.Light : ApplicationTheme.Dark,
-                WindowBackdropType.None,
+                WindowBackdropType.Auto,
                 updateAccent: true);
 
             base.OnStartup(e);

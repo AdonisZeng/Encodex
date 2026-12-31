@@ -5,21 +5,23 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Ui_Title" xml:space="preserve"><value>Encodex - 编码转换工具</value></data>
-  <data name="Ui_TabConfig" xml:space="preserve"><value>① 配置</value></data>
-  <data name="Ui_TabFiles" xml:space="preserve"><value>② 文件列表</value></data>
-  <data name="Ui_TabConvert" xml:space="preserve"><value>③ 转换</value></data>
-  <data name="Ui_TabReport" xml:space="preserve"><value>④ 报告</value></data>
+  <data name="Ui_Subtitle" xml:space="preserve"><value>批量文本编码转换</value></data>
+  <data name="Ui_NavSectionTitle" xml:space="preserve"><value>工作流程</value></data>
+  <data name="Ui_TabConfig" xml:space="preserve"><value>转换配置</value></data>
+  <data name="Ui_TabFiles" xml:space="preserve"><value>文件列表</value></data>
+  <data name="Ui_TabConvert" xml:space="preserve"><value>转换进度</value></data>
+  <data name="Ui_TabReport" xml:space="preserve"><value>转换报告</value></data>
   <data name="Ui_SourceFolder" xml:space="preserve"><value>源文件夹</value></data>
   <data name="Ui_Browse" xml:space="preserve"><value>浏览</value></data>
   <data name="Ui_TargetEncoding" xml:space="preserve"><value>目标编码</value></data>
-  <data name="Ui_OverwriteInPlace" xml:space="preserve"><value>原地覆盖源文件（转换前自动备份到临时目录）</value></data>
+  <data name="Ui_OverwriteInPlace" xml:space="preserve"><value>原地覆盖源文件</value></data>
   <data name="Ui_FileExtensions" xml:space="preserve"><value>文件扩展名</value></data>
-  <data name="Ui_ExtensionsHint" xml:space="preserve"><value>按分类展开并勾选需要处理的扩展名，取消勾选即可停用（可随时重新勾选）</value></data>
-  <data name="Ui_AddExtension" xml:space="preserve"><value>＋ 添加扩展名</value></data>
-  <data name="Ui_Scan" xml:space="preserve"><value>扫描预览 →</value></data>
+  <data name="Ui_ExtensionsHint" xml:space="preserve"><value>勾选需要处理的扩展名，可随时展开分类调整或添加自定义类型。</value></data>
+  <data name="Ui_AddExtension" xml:space="preserve"><value>添加扩展名</value></data>
+  <data name="Ui_Scan" xml:space="preserve"><value>扫描文件</value></data>
   <data name="Ui_ScannedCount" xml:space="preserve"><value>已扫描 {0} 个文件</value></data>
   <data name="Ui_PreviewSelected" xml:space="preserve"><value>预览选中文件</value></data>
-  <data name="Ui_Convert" xml:space="preserve"><value>执行转换 →</value></data>
+  <data name="Ui_Convert" xml:space="preserve"><value>执行转换</value></data>
   <data name="Ui_Select" xml:space="preserve"><value>选择</value></data>
   <data name="Ui_FilePath" xml:space="preserve"><value>文件路径</value></data>
   <data name="Ui_Size" xml:space="preserve"><value>大小</value></data>
@@ -28,22 +30,80 @@
   <data name="Ui_Status" xml:space="preserve"><value>状态</value></data>
   <data name="Ui_Details" xml:space="preserve"><value>详情</value></data>
   <data name="Ui_CancelConvert" xml:space="preserve"><value>取消转换</value></data>
-  <data name="Ui_ReportTitle" xml:space="preserve"><value>转换完成</value></data>
-  <data name="Ui_ReportHint" xml:space="preserve"><value>点击下方各项可展开查看具体文件</value></data>
+  <data name="Ui_ReportTitle" xml:space="preserve"><value>转换报告</value></data>
+  <data name="Ui_ReportHint" xml:space="preserve"><value>展开下方分类可查看具体文件及原因说明</value></data>
   <data name="Ui_ReportFiles" xml:space="preserve"><value>{0} 个文件</value></data>
-  <data name="Ui_OutputDir" xml:space="preserve"><value>输出目录:</value></data>
+  <data name="Ui_OutputDir" xml:space="preserve"><value>输出目录</value></data>
   <data name="Ui_OpenFolder" xml:space="preserve"><value>打开文件夹</value></data>
   <data name="Ui_Rescan" xml:space="preserve"><value>重新扫描</value></data>
   <data name="Ui_SelectNewFolder" xml:space="preserve"><value>选择新文件夹</value></data>
-  <data name="Ui_CheckUpdate" xml:space="preserve"><value>🔄</value></data>
+  <data name="Ui_CheckUpdate" xml:space="preserve"><value>检查更新</value></data>
   <data name="Ui_CheckUpdateTooltip" xml:space="preserve"><value>检查更新</value></data>
   <data name="Ui_ThemeTooltip" xml:space="preserve"><value>切换浅色 / 深色模式</value></data>
   <data name="Ui_AddExtTitle" xml:space="preserve"><value>添加扩展名</value></data>
   <data name="Ui_AddExtPrompt" xml:space="preserve"><value>请输入自定义的文件扩展名</value></data>
   <data name="Ui_AddExtPlaceholder" xml:space="preserve"><value>例如: .log</value></data>
+  <data name="Ui_AddExtHelp" xml:space="preserve"><value>仅支持字母和数字（2–16 个字符），开头的点可省略，如 .vue 或 svelte。</value></data>
   <data name="Ui_Ok" xml:space="preserve"><value>确定</value></data>
   <data name="Ui_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Ui_CancelUpdate" xml:space="preserve"><value>取消下载</value></data>
+  <data name="Ui_DeleteBackup" xml:space="preserve"><value>删除备份</value></data>
+  <data name="Ui_PageConfigDesc" xml:space="preserve"><value>选择项目目录、目标编码与文件类型，扫描后可预览并修正编码检测结果。</value></data>
+  <data name="Ui_DropZoneTitle" xml:space="preserve"><value>拖拽项目文件夹到此处</value></data>
+  <data name="Ui_DropZoneHint" xml:space="preserve"><value>支持拖入文件夹或其内任意文件快速填入路径，也可以直接输入或粘贴路径</value></data>
+  <data name="Ui_DropOverlayTitle" xml:space="preserve"><value>松开以选择项目文件夹</value></data>
+  <data name="Ui_DropOverlayHint" xml:space="preserve"><value>自动填入源文件夹路径，确认配置后即可开始扫描</value></data>
+  <data name="Ui_PathPlaceholder" xml:space="preserve"><value>选择、拖入或输入项目文件夹路径</value></data>
+  <data name="Ui_OutputMode" xml:space="preserve"><value>输出方式</value></data>
+  <data name="Ui_ModeNewFolder" xml:space="preserve"><value>输出到新文件夹（推荐）</value></data>
+  <data name="Ui_ModeNewFolderDesc" xml:space="preserve"><value>源文件保持只读不改动，结果写入同级新目录并原样复制其余文件。</value></data>
+  <data name="Ui_ModeOverwriteDesc" xml:space="preserve"><value>直接改写源文件；转换前自动全量备份到临时目录，可在报告中清理备份。</value></data>
+  <data name="Ui_OverwriteWarning" xml:space="preserve"><value>原地覆盖会直接修改源文件，请务必先预览确认检测编码准确无误。</value></data>
+  <data name="Ui_BomBadge" xml:space="preserve"><value>带 BOM</value></data>
+  <data name="Ui_NoBomBadge" xml:space="preserve"><value>无 BOM</value></data>
+  <data name="Ui_TargetEncodingHint" xml:space="preserve"><value>支持 UTF-8、UTF-16/32、GBK、Big5、Shift-JIS 等 14 种目标编码</value></data>
+  <data name="Ui_SelectedExtCount" xml:space="preserve"><value>已选 {0} / {1} 项</value></data>
+  <data name="Ui_SelectAll" xml:space="preserve"><value>全选</value></data>
+  <data name="Ui_ClearAll" xml:space="preserve"><value>清空</value></data>
+  <data name="Ui_SelectNone" xml:space="preserve"><value>全不选</value></data>
+  <data name="Ui_OutputModeHint" xml:space="preserve"><value>决定结果写入新目录还是直接改写源文件</value></data>
+  <data name="Ui_StatusPending" xml:space="preserve"><value>待转换</value></data>
+  <data name="Ui_StatusSuccess" xml:space="preserve"><value>成功</value></data>
+  <data name="Ui_StatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="Ui_StatusSkipped" xml:space="preserve"><value>跳过</value></data>
+  <data name="Ui_StatusCopied" xml:space="preserve"><value>已复制</value></data>
+  <data name="Ui_StatusCancelled" xml:space="preserve"><value>已取消</value></data>
+  <data name="Ui_ScanningInProgress" xml:space="preserve"><value>正在扫描并检测编码...</value></data>
+  <data name="Ui_FilesPageDesc" xml:space="preserve"><value>核对自动检测到的编码，点击编码列可直接纠正；双击文件行可预览内容。</value></data>
+  <data name="Ui_SearchPlaceholder" xml:space="preserve"><value>搜索文件路径或编码...</value></data>
+  <data name="Ui_FilterAll" xml:space="preserve"><value>全部文件</value></data>
+  <data name="Ui_FilterAttention" xml:space="preserve"><value>需关注（未知编码 / 二进制）</value></data>
+  <data name="Ui_FilterFailed" xml:space="preserve"><value>仅失败文件</value></data>
+  <data name="Ui_SelectedFilesCount" xml:space="preserve"><value>已勾选 {0} / {1} 个</value></data>
+  <data name="Ui_EmptyFilesTitle" xml:space="preserve"><value>还没有扫描文件</value></data>
+  <data name="Ui_EmptyFilesDesc" xml:space="preserve"><value>前往配置页选择源文件夹并点击「扫描文件」，即可在此核对每个文件的编码。</value></data>
+  <data name="Ui_GoToConfig" xml:space="preserve"><value>前往配置</value></data>
+  <data name="Ui_EncodingUnknownPlaceholder" xml:space="preserve"><value>未知 · 点击指定</value></data>
+  <data name="Ui_EncodingEditTooltip" xml:space="preserve"><value>点击下拉框可手动纠正该文件的源编码</value></data>
+  <data name="Ui_ConvertLockedHint" xml:space="preserve"><value>已改写文件的编码未能重新检测。为防止二次解码造成乱码，「执行转换」已锁定，请重新扫描后再试。</value></data>
+  <data name="Ui_ConvertPageDesc" xml:space="preserve"><value>正在后台并发转换并复制文件，期间可以随时取消。</value></data>
+  <data name="Ui_ConvertingIdleDesc" xml:space="preserve"><value>转换任务尚未开始。请先在文件列表确认要转换的文件后点击「执行转换」。</value></data>
+  <data name="Ui_ConvertingCurrentLabel" xml:space="preserve"><value>正在处理文件</value></data>
+  <data name="Ui_ConvertingPreparing" xml:space="preserve"><value>正在准备任务与备份目录...</value></data>
+  <data name="Ui_CancelHint" xml:space="preserve"><value>取消后不会丢弃已完成的部分：已处理的文件会生成部分报告，原地模式已改写的文件会自动刷新编码。</value></data>
+  <data name="Ui_ModeInPlaceShort" xml:space="preserve"><value>原地覆盖（自动备份）</value></data>
+  <data name="Ui_ModeNewFolderShort" xml:space="preserve"><value>输出到新文件夹</value></data>
+  <data name="Ui_ReportPageDesc" xml:space="preserve"><value>本次转换的统计概览与明细。失败项会自动展开以便排查。</value></data>
+  <data name="Ui_ReportEmptyTitle" xml:space="preserve"><value>暂无转换报告</value></data>
+  <data name="Ui_ReportEmptyDesc" xml:space="preserve"><value>完成一次转换后，这里会展示成功、跳过、失败和复制的数量统计与文件明细。</value></data>
+  <data name="Ui_StartFirst" xml:space="preserve"><value>去扫描文件</value></data>
+  <data name="Ui_BackupCardTitle" xml:space="preserve"><value>源文件临时备份</value></data>
+  <data name="Ui_BackupCardHint" xml:space="preserve"><value>删除备份后无法从该目录恢复；请确认转换结果无误后再清理。</value></data>
+  <data name="Ui_Copy" xml:space="preserve"><value>复制</value></data>
+  <data name="Ui_CopyPaths" xml:space="preserve"><value>复制路径列表</value></data>
+  <data name="VM_PathsCopied" xml:space="preserve"><value>已复制 {0} 条路径到剪贴板</value></data>
+  <data name="Ui_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Ui_AutoWrap" xml:space="preserve"><value>自动换行</value></data>
   <data name="VM_SelectFolder" xml:space="preserve"><value>请选择项目文件夹</value></data>
   <data name="VM_SelectValidFolder" xml:space="preserve"><value>请选择有效的文件夹</value></data>
   <data name="VM_SelectExtension" xml:space="preserve"><value>请至少勾选一个文件扩展名</value></data>
@@ -59,7 +119,6 @@
   <data name="VM_AddExtensionTitle" xml:space="preserve"><value>添加扩展名</value></data>
   <data name="VM_Binary" xml:space="preserve"><value>二进制文件</value></data>
   <data name="VM_BackupDir" xml:space="preserve"><value>备份目录（可从该目录恢复原文件）: {0}</value></data>
-  <data name="Ui_DeleteBackup" xml:space="preserve"><value>删除备份</value></data>
   <data name="VM_BackupDeleted" xml:space="preserve"><value>备份已删除: {0}</value></data>
   <data name="VM_BackupDeleteFailed" xml:space="preserve"><value>删除备份失败: {0}</value></data>
   <data name="VM_SuccessSection" xml:space="preserve"><value>成功转换</value></data>
@@ -114,7 +173,7 @@
   <data name="Upd_InsecureUrl" xml:space="preserve"><value>更新包下载地址未使用 HTTPS，为避免内容被篡改已拒绝下载。</value></data>
   <data name="Upd_AlreadyRunning" xml:space="preserve"><value>Encodex 已经在运行。</value></data>
   <data name="Upd_FailedUpdateLeftover" xml:space="preserve"><value>上一次自动更新未能完成安装（更新器在替换文件时中断），当前可能仍是旧版本。
-请再次点击 🔄 检查更新重试，或从 GitHub Releases 手动下载最新版本。</value></data>
+请再次点击「检查更新」重试，或从 GitHub Releases 手动下载最新版本。</value></data>
   <data name="Upd_DialogTitle" xml:space="preserve"><value>Encodex 更新</value></data>
   <data name="Prev_Title" xml:space="preserve"><value>转换预览 - {0}</value></data>
   <data name="Prev_File" xml:space="preserve"><value>文件: {0}</value></data>
@@ -123,9 +182,15 @@
   <data name="Prev_EncodingInfo" xml:space="preserve"><value>检测编码: {0}  →  目标编码: {1}</value></data>
   <data name="Prev_ReadFailed" xml:space="preserve"><value>无法读取文件: {0}</value></data>
   <data name="Prev_NoPreview" xml:space="preserve"><value>无法预览：源编码未知。</value></data>
-  <data name="Prev_Unrepresentable" xml:space="preserve"><value>（目标编码无法表示源文本中的部分字符，转换时该文件将报错跳过，不会写入乱码）</value></data>
-  <data name="Prev_DecodeFailed" xml:space="preserve"><value>所选编码无法解码该文件片段，转换时该文件将报错跳过以防乱码（可先在文件列表纠正编码）</value></data>
-  <data name="Prev_Truncated" xml:space="preserve"><value>...（共 {0} 字节，显示前 {1} 字节）</value></data>
+  <data name="Prev_Unrepresentable" xml:space="preserve"><value>目标编码无法表示源文本中的部分字符。转换时该文件将报错跳过，不会写入乱码；可考虑改用 UTF-8。</value></data>
+  <data name="Prev_DecodeFailed" xml:space="preserve"><value>所选编码无法解码该文件片段。转换时该文件将报错跳过以防乱码，可先在文件列表纠正源编码。</value></data>
+  <data name="Prev_Truncated" xml:space="preserve"><value>...（共 {0} 字节，仅显示前 {1} 字节）</value></data>
+  <data name="Prev_SourcePaneHeader" xml:space="preserve"><value>源编码解码文本</value></data>
+  <data name="Prev_TargetPaneHeader" xml:space="preserve"><value>目标字节 Hex 预览</value></data>
+  <data name="Prev_SourcePaneHint" xml:space="preserve"><value>前 8 KB 严格解码</value></data>
+  <data name="Prev_TargetPaneHint" xml:space="preserve"><value>含目标 BOM · 最多显示 1024 字节</value></data>
+  <data name="Prev_AsciiHint" xml:space="preserve"><value>右栏为可打印 ASCII 对照</value></data>
+  <data name="Prev_SampleInfo" xml:space="preserve"><value>预览样本：{0} 字节（已剥离物理 BOM {1} 字节）</value></data>
   <data name="Cli_UnknownArg" xml:space="preserve"><value>未知参数: {0}（使用 --help 查看用法）</value></data>
   <data name="Cli_InvalidSrc" xml:space="preserve"><value>错误: --src 必须指向存在的文件夹</value></data>
   <data name="Cli_MissingValue" xml:space="preserve"><value>错误: 参数 {0} 缺少值</value></data>

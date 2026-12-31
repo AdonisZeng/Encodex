@@ -8,6 +8,8 @@ namespace Encodex.Models;
 public partial class ReportSection : ObservableObject
 {
     public string Icon { get; }
+    public string Symbol { get; }
+    public string Kind { get; }
     public string Title { get; }
     public int Count { get; }
 
@@ -20,11 +22,33 @@ public partial class ReportSection : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
-    public ReportSection(string icon, string title, IReadOnlyList<string> files)
+    public ReportSection(string icon, string title, IReadOnlyList<string> files, string? symbol = null, string? kind = null)
     {
         Icon = icon;
         Title = title;
         Files = files;
         Count = files.Count;
+        Symbol = symbol ?? InferSymbol(icon);
+        Kind = kind ?? InferKind(icon);
     }
+
+    private static string InferSymbol(string icon) => icon switch
+    {
+        "✅" => "CheckmarkCircle24",
+        "⏭️" => "ArrowForward24",
+        "❌" => "DismissCircle24",
+        "📄" => "Copy24",
+        "🚫" => "Prohibited24",
+        _ => "DocumentText24"
+    };
+
+    private static string InferKind(string icon) => icon switch
+    {
+        "✅" => "Success",
+        "⏭️" => "Skipped",
+        "❌" => "Failed",
+        "📄" => "Copied",
+        "🚫" => "Warning",
+        _ => "Info"
+    };
 }

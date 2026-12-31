@@ -1,4 +1,5 @@
 using System.Text;
+using Encodex.Resources;
 
 namespace Encodex.Models;
 
@@ -6,6 +7,13 @@ public class EncodingOption
 {
     public string DisplayName { get; init; }
     public Encoding Encoding { get; init; }
+
+    /// <summary>Short technical metadata shown under the target encoding selector.</summary>
+    public string CodePageText => $"CP {Encoding.CodePage}";
+
+    public bool HasBom => Encoding.GetPreamble().Length > 0;
+
+    public string BomText => HasBom ? Res.Ui_BomBadge : Res.Ui_NoBomBadge;
 
     public EncodingOption(string displayName, Encoding encoding)
     {

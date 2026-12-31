@@ -1,8 +1,9 @@
 using System.Windows;
+using Wpf.Ui.Controls;
 
 namespace Encodex;
 
-public partial class AddExtensionDialog : Window
+public partial class AddExtensionDialog : FluentWindow
 {
     /// <summary>The raw text entered by the user (trimmed).</summary>
     public string ExtensionInput { get; private set; } = "";

@@ -1,14 +1,16 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using Encodex.Resources;
 using Encodex.Services;
+using Wpf.Ui.Controls;
 
 namespace Encodex;
 
 /// <summary>Shows what a file's detected encoding decodes to and what the target
 /// encoding would emit, so wrong detections surface before the conversion runs.</summary>
-public partial class PreviewWindow : Window
+public partial class PreviewWindow : FluentWindow
 {
     public PreviewWindow(string filePath, string? detectedEncodingName, Encoding targetEncoding)
     {
@@ -19,13 +21,26 @@ public partial class PreviewWindow : Window
 
     private void LoadPreview(string filePath, string? detectedEncodingName, Encoding targetEncoding)
     {
-        FileNameText.Text = string.Format(Res.Prev_File, filePath);
+        FileNameText.Text = Path.GetFileName(filePath);
+        FileNameText.ToolTip = filePath;
+        FilePathText.Text = filePath;
+
+        TargetEncodingBadgeText.Text = $"{targetEncoding.EncodingName} (CP {targetEncoding.CodePage})";
 
         Encoding? sourceEncoding = EncodingDetector.ResolveName(detectedEncodingName);
+        SourceEncodingBadgeText.Text = sourceEncoding != null
+            ? $"{detectedEncodingName} (CP {sourceEncoding.CodePage})"
+            : (detectedEncodingName ?? Res.Prev_Unknown);
 
-        EncodingInfoText.Text = sourceEncoding == null
-            ? string.Format(Res.Prev_UnknownEncoding, detectedEncodingName ?? Res.Prev_Unknown)
-            : string.Format(Res.Prev_EncodingInfo, detectedEncodingName, targetEncoding.EncodingName);
+        if (sourceEncoding == null)
+        {
+            ShowWarning(InfoBarSeverity.Error,
+                string.Format(Res.Prev_UnknownEncoding, detectedEncodingName ?? Res.Prev_Unknown));
+            SourcePreview.Text = Res.Prev_NoPreview;
+            TargetPreview.Text = "";
+            ByteCountText.Text = "";
+            return;
+        }
 
         byte[] head;
         try
@@ -45,15 +60,10 @@ public partial class PreviewWindow : Window
         }
         catch (Exception ex)
         {
-            SourcePreview.Text = string.Format(Res.Prev_ReadFailed, ex.Message);
+            ShowWarning(InfoBarSeverity.Error, string.Format(Res.Prev_ReadFailed, ex.Message));
+            SourcePreview.Text = "";
             TargetPreview.Text = "";
-            return;
-        }
-
-        if (sourceEncoding == null)
-        {
-            SourcePreview.Text = Res.Prev_NoPreview;
-            TargetPreview.Text = "";
+            ByteCountText.Text = "";
             return;
         }
 
@@ -82,11 +92,14 @@ public partial class PreviewWindow : Window
         }
         catch (DecoderFallbackException)
         {
-            SourcePreview.Text = Res.Prev_DecodeFailed;
+            ShowWarning(InfoBarSeverity.Error, Res.Prev_DecodeFailed);
+            SourcePreview.Text = "";
             TargetPreview.Text = "";
+            ByteCountText.Text = string.Format(Res.Prev_SampleInfo, bodyLength, bomLength);
             return;
         }
 
+        ByteCountText.Text = string.Format(Res.Prev_SampleInfo, bodyLength, bomLength);
         string decoded = new string(chars, 0, charCount);
         SourcePreview.Text = decoded;
 
@@ -105,19 +118,69 @@ public partial class PreviewWindow : Window
         }
         catch (EncoderFallbackException)
         {
-            TargetPreview.Text = Res.Prev_Unrepresentable;
+            ShowWarning(InfoBarSeverity.Warning, Res.Prev_Unrepresentable);
+            TargetPreview.Text = "";
         }
     }
 
+    private void ShowWarning(InfoBarSeverity severity, string message)
+    {
+        PreviewWarningBar.Severity = severity;
+        PreviewWarningBar.Message = message;
+        PreviewWarningBar.Visibility = Visibility.Visible;
+        PreviewWarningBar.IsOpen = true;
+    }
+
+    private void WrapCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        SourcePreview.TextWrapping = WrapCheckBox.IsChecked == true ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    }
+
+    private void CopySource_Click(object sender, RoutedEventArgs e) => TryCopy(SourcePreview.Text);
+
+    private void CopyTarget_Click(object sender, RoutedEventArgs e) => TryCopy(TargetPreview.Text);
+
+    private static void TryCopy(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        try
+        {
+            Clipboard.SetDataObject(text, true);
+        }
+        catch
+        {
+            // Clipboard contention with another process is non-fatal for a preview helper.
+        }
+    }
+
+    /// <summary>Hex editor style dump: 8-digit offset, 16 bytes in two 8-byte groups,
+    /// and a printable-ASCII column (non-printable bytes shown as '.').</summary>
     private static string HexDump(byte[] bytes, int maxBytes)
     {
         var sb = new StringBuilder();
         int shown = Math.Min(bytes.Length, maxBytes);
-        for (int i = 0; i < shown; i++)
+        for (int row = 0; row < shown; row += 16)
         {
-            sb.Append(bytes[i].ToString("X2")).Append(' ');
-            if ((i + 1) % 16 == 0)
-                sb.AppendLine();
+            int count = Math.Min(16, shown - row);
+            sb.Append(row.ToString("X8")).Append("  ");
+            var ascii = new StringBuilder(16);
+            for (int col = 0; col < 16; col++)
+            {
+                if (col == 8)
+                    sb.Append(' ');
+                if (col < count)
+                {
+                    byte b = bytes[row + col];
+                    sb.Append(b.ToString("X2")).Append(' ');
+                    ascii.Append(b is >= 32 and <= 126 ? (char)b : '.');
+                }
+                else
+                {
+                    sb.Append("   ");
+                }
+            }
+            sb.Append(' ').Append('|').Append(ascii).Append('|').AppendLine();
         }
         if (bytes.Length > maxBytes)
             sb.AppendLine(string.Format(Res.Prev_Truncated, bytes.Length, maxBytes));

@@ -6,277 +6,1343 @@
         Title="{x:Static r:Res.Ui_Title}"
         Icon="pack://application:,,,/Ico/encodex.ico"
         ExtendsContentIntoTitleBar="True"
-        Height="650" Width="950"
+        WindowBackdropType="Auto"
+        Height="780" Width="1160"
+        MinHeight="660" MinWidth="980"
         WindowStartupLocation="CenterScreen"
-        AllowDrop="True" Drop="Window_Drop">
+        FontFamily="{StaticResource UiFont}"
+        AllowDrop="True"
+        PreviewDragEnter="Window_DragEnter"
+        PreviewDragOver="Window_DragOver"
+        PreviewDragLeave="Window_DragLeave"
+        PreviewDrop="Window_Drop">
 
-    <Grid>
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Custom title bar: app icon + name on the left, window buttons on the right.
-             Icon uses a PNG: WPF ImageSource cannot decode .ico files (Window.Icon is
-             the only .ico-capable path). -->
+        <!-- Fluent title bar with theme switch in trailing slot -->
         <ui:TitleBar Grid.Row="0"
-                     Title="{x:Static r:Res.Ui_Title}"
+                     Title="Encodex"
                      Icon="pack://application:,,,/Ico/encodex.png"
                      ShowMinimize="True" ShowMaximize="True" ShowClose="True"
-                     CloseWindowByDoubleClickOnIcon="True"/>
-
-        <Grid Grid.Row="1" Margin="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- Status Bar -->
-            <TextBlock Grid.Row="0" Text="{Binding StatusText}" Margin="0,0,0,8"
-                       FontSize="14" Opacity="0.8"/>
-
-            <!-- Tab Control -->
-            <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}">
-
-                <!-- Tab 1: Configuration -->
-                <TabItem Header="{x:Static r:Res.Ui_TabConfig}">
-                    <!-- ScrollViewer: the form can exceed the window height (small windows / high DPI).
-                         Right padding keeps the scrollbar clear of the form controls. -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8,8,4,8" Padding="0,0,12,0">
-                    <StackPanel VerticalAlignment="Top">
-                        <TextBlock Text="{x:Static r:Res.Ui_SourceFolder}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,0,0,16">
-                            <Button DockPanel.Dock="Right" Content="{x:Static r:Res.Ui_Browse}" Margin="8,0,0,0"
-                                    Command="{Binding BrowseFolderCommand}" Padding="16,4"/>
-                            <ui:TextBox Text="{Binding SourceFolderPath, UpdateSourceTrigger=PropertyChanged}"
-                                        IsReadOnly="True"/>
-                        </DockPanel>
-
-                        <TextBlock Text="{x:Static r:Res.Ui_TargetEncoding}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <ComboBox ItemsSource="{Binding AvailableEncodings}"
-                                  SelectedItem="{Binding SelectedEncoding}"
-                                  DisplayMemberPath="DisplayName"
-                                  Margin="0,0,0,8" Padding="8"/>
-
-                        <CheckBox Content="{x:Static r:Res.Ui_OverwriteInPlace}"
-                                  IsChecked="{Binding IsOverwriteInPlace}"
-                                  Margin="0,0,0,16"/>
-
-                        <TextBlock Text="{x:Static r:Res.Ui_FileExtensions}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <TextBlock Text="{x:Static r:Res.Ui_ExtensionsHint}"
-                                   FontSize="11" Opacity="0.6" Margin="0,0,0,8"/>
-                        <ItemsControl x:Name="ExtensionGroupsList"
-                                      ItemsSource="{Binding ExtensionGroups}"
-                                      Margin="0,0,0,16">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <!-- One collapsible category; collapsed by default.
-                                         Native Expander: WPF-UI 4.x ships no generic Expander
-                                         control, and ControlsDictionary restyles this one. -->
-                                    <Expander Margin="0,0,0,6">
-                                        <Expander.Header>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Extensions.Count, StringFormat=' ({0})'}"
-                                                           VerticalAlignment="Center" Opacity="0.6"/>
-                                            </StackPanel>
-                                        </Expander.Header>
-                                        <!-- StackPanel (not WrapPanel): a WrapPanel would measure
-                                             its children with infinite width, so the inner
-                                             checkbox WrapPanel would never wrap. -->
-                                        <StackPanel Margin="4,2">
-                                            <ItemsControl ItemsSource="{Binding Extensions}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel/>
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <CheckBox Content="{Binding Extension}"
-                                                                  IsChecked="{Binding IsSelected}"
-                                                                  Margin="0,0,12,4"/>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <!-- Trailing add button: opens the custom-extension dialog. -->
-                                            <Button Content="{x:Static r:Res.Ui_AddExtension}"
-                                                    Command="{Binding DataContext.AddExtensionCommand, ElementName=ExtensionGroupsList}"
-                                                    CommandParameter="{Binding}"
-                                                    HorizontalAlignment="Left"
-                                                    Margin="0,2,0,4" Padding="8,2" FontSize="12"/>
-                                        </StackPanel>
-                                    </Expander>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <ui:Button Content="{x:Static r:Res.Ui_Scan}" Appearance="Primary"
-                                   Command="{Binding ScanCommand}" Padding="24,8"
-                                   HorizontalAlignment="Left"/>
-                    </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
-
-                <!-- Tab 2: File List -->
-                <TabItem Header="{x:Static r:Res.Ui_TabFiles}">
-                    <DockPanel Margin="8">
-                        <TextBlock DockPanel.Dock="Top"
-                                   Text="{Binding ScannedCountText}"
-                                   Margin="0,0,0,8" Opacity="0.7"/>
-
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
-                                    HorizontalAlignment="Right" Margin="0,8,0,0">
-                            <ui:Button Content="{x:Static r:Res.Ui_PreviewSelected}" Command="{Binding PreviewSelectedCommand}"
-                                       Padding="16,8" Margin="0,0,8,0"/>
-                            <ui:Button Content="{x:Static r:Res.Ui_Convert}" Appearance="Primary"
-                                       Command="{Binding ConvertCommand}" Padding="24,8"/>
-                        </StackPanel>
-
-                        <DataGrid ItemsSource="{Binding FileItems}"
-                                  SelectedItem="{Binding SelectedFileItem}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  IsReadOnly="False"
-                                  GridLinesVisibility="Horizontal"
-                                  HeadersVisibility="Column">
-                            <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="{x:Static r:Res.Ui_Select}" Binding="{Binding IsSelected}"
-                                                         Width="50"/>
-                                <DataGridTextColumn Header="{x:Static r:Res.Ui_FilePath}" Binding="{Binding RelativePath}"
-                                                    Width="2*" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="{x:Static r:Res.Ui_Size}" Binding="{Binding FileSize}"
-                                                    Width="80" IsReadOnly="True"/>
-                                <DataGridTemplateColumn Header="{x:Static r:Res.Ui_DetectedEncoding}" Width="110">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding DetectedEncoding}" VerticalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                    <DataGridTemplateColumn.CellEditingTemplate>
-                                        <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding DataContext.AvailableDetectedEncodings, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                      SelectedItem="{Binding DetectedEncoding, UpdateSourceTrigger=PropertyChanged}"/>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellEditingTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{x:Static r:Res.Ui_TargetEncodingCol}" Binding="{Binding TargetEncoding}"
-                                                    Width="100" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="{x:Static r:Res.Ui_Status}" Binding="{Binding Status}"
-                                                    Width="80" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="{x:Static r:Res.Ui_Details}" Binding="{Binding StatusMessage}"
-                                                    Width="*" IsReadOnly="True"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </DockPanel>
-                </TabItem>
-
-                <!-- Tab 3: Conversion -->
-                <TabItem Header="{x:Static r:Res.Ui_TabConvert}">
-                    <StackPanel Margin="8" VerticalAlignment="Center">
-                        <ProgressBar Value="{Binding ProgressValue}"
-                                     Maximum="{Binding ProgressMaximum}"
-                                     Height="24" Margin="0,0,0,8"/>
-                        <TextBlock HorizontalAlignment="Center" Margin="0,0,0,16">
-                            <Run Text="{Binding ProgressValue}"/>
-                            <Run Text="/"/>
-                            <Run Text="{Binding ProgressMaximum}"/>
-                        </TextBlock>
-                        <TextBlock Text="{Binding CurrentFileName}"
-                                   HorizontalAlignment="Center" Opacity="0.6"
-                                   TextTrimming="CharacterEllipsis" Margin="0,0,0,24"/>
-                        <ui:Button Content="{x:Static r:Res.Ui_CancelConvert}" Appearance="Danger"
-                                   Command="{Binding CancelCommand}"
-                                   HorizontalAlignment="Center" Padding="24,8"/>
-                    </StackPanel>
-                </TabItem>
-
-                <!-- Tab 4: Report -->
-                <TabItem Header="{x:Static r:Res.Ui_TabReport}">
-                    <!-- The file lists inside the sections can get long: scroll the whole tab. -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8" Padding="0,0,12,0">
-                    <StackPanel VerticalAlignment="Top">
-                        <TextBlock Text="{x:Static r:Res.Ui_ReportTitle}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,16"/>
-
-                        <TextBlock Text="{x:Static r:Res.Ui_ReportHint}"
-                                   FontSize="11" Opacity="0.6" Margin="0,0,0,8"/>
-                        <ItemsControl ItemsSource="{Binding ReportSections}" Margin="0,0,0,16">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
-                                              Margin="0,0,0,6">
-                                        <Expander.Header>
-                                            <TextBlock VerticalAlignment="Center">
-                                                <Run Text="{Binding Icon, Mode=OneWay}"/>
-                                                <Run Text=" "/>
-                                                <Run Text="{Binding Title, Mode=OneWay}"/>
-                                                <Run Text=": "/>
-                                                <Run Text="{Binding CountText, Mode=OneWay}"/>
-                                            </TextBlock>
-                                        </Expander.Header>
-                                        <ItemsControl ItemsSource="{Binding Files}" Margin="4,2">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding}" FontSize="12"
-                                                               Margin="0,1" TextWrapping="Wrap"/>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Expander>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- In-place backup notice + cleanup: hidden entirely when there
-                             is no backup (non-in-place runs), shown otherwise. -->
-                        <StackPanel Margin="0,0,0,8">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding BackupDirectoryText}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <TextBlock Text="{Binding BackupDirectoryText}" TextWrapping="Wrap"
-                                       Foreground="#C8A415" Margin="0,0,0,6"/>
-                            <ui:Button Content="{x:Static r:Res.Ui_DeleteBackup}"
-                                       Command="{Binding DeleteBackupCommand}" Padding="12,4"/>
-                        </StackPanel>
-
-                        <TextBlock Text="{x:Static r:Res.Ui_OutputDir}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,0,0,24">
-                            <ui:Button DockPanel.Dock="Right" Content="{x:Static r:Res.Ui_OpenFolder}" Margin="8,0,0,0"
-                                       Command="{Binding OpenOutputFolderCommand}" Padding="12,4"/>
-                            <ui:TextBox Text="{Binding Summary.OutputPath}" IsReadOnly="True"/>
-                        </DockPanel>
-
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button Content="{x:Static r:Res.Ui_Rescan}" Command="{Binding ResetCommand}"
-                                       Padding="16,4" Margin="0,0,8,0"/>
-                            <ui:Button Content="{x:Static r:Res.Ui_SelectNewFolder}" Command="{Binding BrowseFolderCommand}"
-                                       Padding="16,4"/>
-                        </StackPanel>
-                    </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
-            </TabControl>
-
-            <!-- Bottom-right corner below the tabs (own row: never overlaps content) -->
-            <StackPanel Grid.Row="2" Orientation="Horizontal"
-                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Margin="0,8,0,0">
-                <ui:Button Content="{Binding UpdateButtonText}" ToolTip="{x:Static r:Res.Ui_CheckUpdateTooltip}"
-                           Command="{Binding CheckForUpdatesCommand}"
-                           Padding="10,6" FontSize="14" Margin="0,0,8,0"/>
-                <ui:Button Content="{Binding ThemeIcon}"
-                           ToolTip="{x:Static r:Res.Ui_ThemeTooltip}"
+                     CloseWindowByDoubleClickOnIcon="True">
+            <ui:TitleBar.TrailingContent>
+                <ui:Button Width="36" Height="32" Padding="0"
+                           Margin="0,0,10,0"
+                           VerticalAlignment="Center"
+                           Appearance="Transparent"
+                           AutomationProperties.Name="{x:Static r:Res.Ui_ThemeTooltip}"
                            Command="{Binding ToggleThemeCommand}"
-                           Padding="10,6" FontSize="14"/>
-            </StackPanel>
+                           ToolTip="{x:Static r:Res.Ui_ThemeTooltip}">
+                    <ui:SymbolIcon Symbol="{Binding ThemeIcon}" FontSize="17"/>
+                </ui:Button>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
+
+        <!-- Main body: navigation sidebar + stage -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="232"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,0,1,0">
+                <DockPanel Margin="12,16,12,14" LastChildFill="True">
+                    <!-- Update & version footer -->
+                    <Border DockPanel.Dock="Bottom"
+                            CornerRadius="8"
+                            Padding="12"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="1">
+                        <StackPanel>
+                            <DockPanel Margin="2,0,0,4">
+                                <ui:ProgressRing DockPanel.Dock="Right"
+                                                 Width="16" Height="16"
+                                                 IsIndeterminate="True"
+                                                 VerticalAlignment="Center"
+                                                 Visibility="{Binding IsCheckingUpdates, Converter={StaticResource BoolToVis}}"/>
+                                <TextBlock Text="{Binding VersionText}"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ui:Button Content="{Binding UpdateButtonText}"
+                                       Command="{Binding CheckForUpdatesCommand}"
+                                       ToolTip="{x:Static r:Res.Ui_CheckUpdateTooltip}"
+                                       Appearance="Transparent"
+                                       HorizontalContentAlignment="Left"
+                                       Padding="6,5"
+                                       Margin="-4,0"
+                                       FontSize="12.5">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="ArrowSync24" FontSize="15"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Brand + navigation -->
+                    <StackPanel VerticalAlignment="Top">
+                        <StackPanel Orientation="Horizontal" Margin="8,2,0,26">
+                            <Image Source="pack://application:,,,/Ico/encodex.png"
+                                   Width="38" Height="38"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   VerticalAlignment="Center"/>
+                            <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Encodex" FontSize="17" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{x:Static r:Res.Ui_Subtitle}"
+                                           FontSize="11"
+                                           Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock Text="{x:Static r:Res.Ui_NavSectionTitle}"
+                                   Style="{StaticResource SectionLabelText}"
+                                   Margin="10,0,0,8"/>
+
+                        <ListBox Style="{StaticResource NavListBox}"
+                                 ItemContainerStyle="{StaticResource NavItemStyle}"
+                                 SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+                            <ListBoxItem AutomationProperties.Name="{x:Static r:Res.Ui_TabConfig}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="Settings24" FontSize="18" VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Static r:Res.Ui_TabConfig}"
+                                               FontSize="13.5" Margin="10,0,8,0" VerticalAlignment="Center"/>
+                                </Grid>
+                            </ListBoxItem>
+                            <ListBoxItem AutomationProperties.Name="{x:Static r:Res.Ui_TabFiles}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="DocumentText24" FontSize="18" VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Static r:Res.Ui_TabFiles}"
+                                               FontSize="13.5" Margin="10,0,8,0" VerticalAlignment="Center"/>
+                                    <Border Grid.Column="2" Style="{StaticResource PillBadge}" Margin="0,0,4,0">
+                                        <TextBlock Style="{StaticResource PillText}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   Text="{Binding FileItems.Count}"/>
+                                    </Border>
+                                </Grid>
+                            </ListBoxItem>
+                            <ListBoxItem AutomationProperties.Name="{x:Static r:Res.Ui_TabConvert}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="ArrowSync24" FontSize="18" VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Static r:Res.Ui_TabConvert}"
+                                               FontSize="13.5" Margin="10,0,8,0" VerticalAlignment="Center"/>
+                                    <ui:ProgressRing Grid.Column="2"
+                                                     Width="16" Height="16"
+                                                     Margin="0,0,6,0"
+                                                     IsIndeterminate="True"
+                                                     Visibility="{Binding IsConverting, Converter={StaticResource BoolToVis}}"/>
+                                </Grid>
+                            </ListBoxItem>
+                            <ListBoxItem AutomationProperties.Name="{x:Static r:Res.Ui_TabReport}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="DocumentCheckmark24" FontSize="18" VerticalAlignment="Center"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Static r:Res.Ui_TabReport}"
+                                               FontSize="13.5" Margin="10,0,8,0" VerticalAlignment="Center"/>
+                                    <Grid Grid.Column="2" Width="20" Height="20">
+                                        <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="16"
+                                                       Foreground="{DynamicResource SystemFillColorSuccessBrush}">
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasSummary}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding HasReportFailures}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
+                                        <Ellipse Width="8" Height="8"
+                                                 Fill="{DynamicResource SystemFillColorCriticalBrush}">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasReportFailures}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                    </Grid>
+                                </Grid>
+                            </ListBoxItem>
+                        </ListBox>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Stage: four persistent pages switched by SelectedTabIndex -->
+            <Grid Grid.Column="1" Margin="28,20,28,20">
+
+                <!-- ================= Page 0: Configuration ================= -->
+                <Grid Visibility="{Binding SelectedTabIndex, Converter={StaticResource IntToVis}, ConverterParameter=0}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="{x:Static r:Res.Ui_TabConfig}" Style="{StaticResource PageTitleText}"/>
+                            <TextBlock Text="{x:Static r:Res.Ui_PageConfigDesc}" Style="{StaticResource PageSubtitleText}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center"
+                                        Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}">
+                                <ui:ProgressRing Width="18" Height="18" IsIndeterminate="True" VerticalAlignment="Center"/>
+                                <TextBlock Text="{x:Static r:Res.Ui_ScanningInProgress}" Style="{StaticResource CaptionText}"
+                                           Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                            </StackPanel>
+                            <ui:Button Content="{x:Static r:Res.Ui_Scan}"
+                                       Command="{Binding ScanCommand}"
+                                       Appearance="Primary"
+                                       MinHeight="38" Padding="20,0"
+                                       FontWeight="SemiBold">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Scan24" FontSize="18"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="0,0,6,0">
+                        <StackPanel>
+                            <!-- Source folder card -->
+                            <ui:Card Style="{StaticResource ModernCard}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource IconTile}">
+                                            <ui:SymbolIcon Symbol="FolderOpen24" FontSize="20"
+                                                           Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                        </Border>
+                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Static r:Res.Ui_SourceFolder}" Style="{StaticResource CardTitleText}"/>
+                                            <TextBlock Text="{x:Static r:Res.Ui_DropZoneHint}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Grid Margin="0,14,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:TextBox Grid.Column="0"
+                                                    AutomationProperties.Name="{x:Static r:Res.Ui_SourceFolder}"
+                                                    Text="{Binding SourceFolderPath, UpdateSourceTrigger=PropertyChanged}"
+                                                    PlaceholderText="{x:Static r:Res.Ui_PathPlaceholder}"
+                                                    Height="40"
+                                                    FontSize="13"
+                                                    FontFamily="{StaticResource MonoFont}"
+                                                    VerticalContentAlignment="Center"/>
+                                        <ui:Button Grid.Column="1"
+                                                   Content="{x:Static r:Res.Ui_Browse}"
+                                                   Command="{Binding BrowseFolderCommand}"
+                                                   MinWidth="104" Height="40"
+                                                   Margin="10,0,0,0" Padding="16,0">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="FolderOpen24" FontSize="16"/>
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                    </Grid>
+                                </StackPanel>
+                            </ui:Card>
+
+                            <!-- Target encoding + Output mode -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="5*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="7*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <ui:Card Grid.Column="0" Style="{StaticResource ModernCard}"
+                                         VerticalAlignment="Stretch" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Style="{StaticResource IconTile}">
+                                                <ui:SymbolIcon Symbol="CodeBlock24" FontSize="20"
+                                                               Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Static r:Res.Ui_TargetEncoding}" Style="{StaticResource CardTitleText}"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_TargetEncodingHint}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ComboBox ItemsSource="{Binding AvailableEncodings}"
+                                                  AutomationProperties.Name="{x:Static r:Res.Ui_TargetEncoding}"
+                                                  SelectedItem="{Binding SelectedEncoding}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  Height="40" Margin="0,16,0,12"
+                                                  Padding="12,0" FontSize="14"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Style="{StaticResource PillBadge}" Padding="10,3">
+                                                <TextBlock Text="{Binding SelectedEncoding.CodePageText}"
+                                                           Style="{StaticResource PillText}"
+                                                           FontFamily="{StaticResource MonoFont}"/>
+                                            </Border>
+                                            <Border Style="{StaticResource PillBadge}" Padding="10,3" Margin="8,0,0,0">
+                                                <TextBlock Text="{Binding SelectedEncoding.BomText}"
+                                                           Style="{StaticResource PillText}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ui:Card>
+
+                                <ui:Card Grid.Column="2" Style="{StaticResource ModernCard}"
+                                         VerticalAlignment="Stretch" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Style="{StaticResource IconTile}">
+                                                <ui:SymbolIcon Symbol="Save24" FontSize="20"
+                                                               Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Static r:Res.Ui_OutputMode}" Style="{StaticResource CardTitleText}"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_OutputModeHint}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <RadioButton Style="{StaticResource ModeCardRadio}"
+                                                     Margin="0,14,0,8"
+                                                     IsChecked="{Binding IsOverwriteInPlace, Converter={StaticResource InvBool}, Mode=TwoWay}">
+                                            <StackPanel>
+                                                <TextBlock Text="{x:Static r:Res.Ui_ModeNewFolder}" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_ModeNewFolderDesc}" Style="{StaticResource CaptionText}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </RadioButton>
+
+                                        <RadioButton Style="{StaticResource ModeCardRadio}"
+                                                     IsChecked="{Binding IsOverwriteInPlace, Mode=TwoWay}">
+                                            <StackPanel>
+                                                <TextBlock Text="{x:Static r:Res.Ui_OverwriteInPlace}" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_ModeOverwriteDesc}" Style="{StaticResource CaptionText}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </RadioButton>
+
+                                        <ui:InfoBar Severity="Warning"
+                                                    IsClosable="False" IsOpen="True"
+                                                    Title="{x:Static r:Res.Ui_OverwriteInPlace}"
+                                                    Message="{x:Static r:Res.Ui_OverwriteWarning}"
+                                                    Margin="0,10,0,0"
+                                                    Visibility="{Binding IsOverwriteInPlace, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </ui:Card>
+                            </Grid>
+
+                            <!-- File extensions card -->
+                            <ui:Card Style="{StaticResource ModernCard}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                            <Border Style="{StaticResource IconTile}">
+                                                <ui:SymbolIcon Symbol="Filter24" FontSize="20"
+                                                               Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Static r:Res.Ui_FileExtensions}" Style="{StaticResource CardTitleText}"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_ExtensionsHint}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Border Style="{StaticResource PillBadge}" Padding="10,4" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding SelectedExtensionCountText}" Style="{StaticResource PillText}"/>
+                                            </Border>
+                                            <ui:Button Content="{x:Static r:Res.Ui_SelectAll}"
+                                                       Command="{Binding SelectAllExtensionsCommand}"
+                                                       Appearance="Secondary"
+                                                       MinHeight="30" Padding="12,0" FontSize="12" Margin="0,0,4,0"/>
+                                            <ui:Button Content="{x:Static r:Res.Ui_SelectNone}"
+                                                       Command="{Binding ClearExtensionsCommand}"
+                                                       Appearance="Transparent"
+                                                       MinHeight="30" Padding="10,0" FontSize="12"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Border Height="1" Margin="0,16,0,12"
+                                            Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+
+                                    <ItemsControl x:Name="ExtensionGroupsList" ItemsSource="{Binding ExtensionGroups}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <ui:CardExpander IsExpanded="True"
+                                                                 CornerRadius="6"
+                                                                 Margin="0,0,0,8"
+                                                                 ContentPadding="14,12,14,8">
+                                                    <ui:CardExpander.Header>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="17"
+                                                                           VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5"
+                                                                       VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                                            <Border Style="{StaticResource PillBadge}" Margin="10,0,0,0" Padding="8,1">
+                                                                <TextBlock Text="{Binding SelectedCountText}"
+                                                                           Style="{StaticResource PillText}"
+                                                                           FontFamily="{StaticResource MonoFont}"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </ui:CardExpander.Header>
+                                                    <StackPanel>
+                                                        <ItemsControl ItemsSource="{Binding Extensions}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <CheckBox Style="{StaticResource ExtensionChip}"
+                                                                              Content="{Binding Extension}"
+                                                                              IsChecked="{Binding IsSelected}"/>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <ui:Button Content="{x:Static r:Res.Ui_AddExtension}"
+                                                                   Command="{Binding DataContext.AddExtensionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                   CommandParameter="{Binding}"
+                                                                   HorizontalAlignment="Left"
+                                                                   Appearance="Transparent"
+                                                                   Padding="6,4" FontSize="12"
+                                                                   Margin="-6,0,0,0"
+                                                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}">
+                                                            <ui:Button.Icon>
+                                                                <ui:SymbolIcon Symbol="Add24" FontSize="14"/>
+                                                            </ui:Button.Icon>
+                                                        </ui:Button>
+                                                    </StackPanel>
+                                                </ui:CardExpander>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ui:Card>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ================= Page 1: Files ================= -->
+                <Grid Visibility="{Binding SelectedTabIndex, Converter={StaticResource IntToVis}, ConverterParameter=1}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{x:Static r:Res.Ui_TabFiles}" Style="{StaticResource PageTitleText}"/>
+                                <Border Style="{StaticResource PillBadge}" Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ScannedCountText}" Style="{StaticResource PillText}"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{x:Static r:Res.Ui_FilesPageDesc}" Style="{StaticResource PageSubtitleText}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Filter toolbar -->
+                    <Grid Grid.Row="1" Margin="0,16,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="224"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0"
+                                    AutomationProperties.Name="{x:Static r:Res.Ui_SearchPlaceholder}"
+                                    Text="{Binding FileFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="{x:Static r:Res.Ui_SearchPlaceholder}"
+                                    ClearButtonEnabled="True"
+                                    Height="34"
+                                    VerticalContentAlignment="Center">
+                            <ui:TextBox.Icon>
+                                <ui:SymbolIcon Symbol="Search24" FontSize="15"/>
+                            </ui:TextBox.Icon>
+                        </ui:TextBox>
+                        <ComboBox Grid.Column="2"
+                                  ItemsSource="{Binding FileFilterOptions}"
+                                  SelectedIndex="{Binding SelectedFileFilterIndex}"
+                                  Height="34" Padding="10,0"
+                                  VerticalContentAlignment="Center"/>
+                        <ui:Button Grid.Column="4"
+                                   Content="{x:Static r:Res.Ui_SelectAll}"
+                                   Command="{Binding SelectAllFilesCommand}"
+                                   Appearance="Secondary"
+                                   Height="34" Padding="12,0" FontSize="12"/>
+                        <ui:Button Grid.Column="6"
+                                   Content="{x:Static r:Res.Ui_SelectNone}"
+                                   Command="{Binding SelectNoFilesCommand}"
+                                   Appearance="Transparent"
+                                   Height="34" Padding="10,0" FontSize="12"/>
+                    </Grid>
+
+                    <!-- Table card -->
+                    <Border Grid.Row="2"
+                            CornerRadius="8"
+                            BorderThickness="1"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <ui:InfoBar Grid.Row="0"
+                                        Severity="Warning"
+                                        IsClosable="False" IsOpen="True"
+                                        Message="{x:Static r:Res.Ui_ConvertLockedHint}"
+                                        Margin="14,12,14,0"
+                                        Visibility="{Binding HasConverted, Converter={StaticResource BoolToVis}}"/>
+
+                            <Grid Grid.Row="1" Margin="6,0,6,0">
+                                <DataGrid Style="{StaticResource ModernDataGrid}"
+                                          ItemsSource="{Binding FileItems}"
+                                          SelectedItem="{Binding SelectedFileItem}"
+                                          SelectionMode="Single"
+                                          IsReadOnly="False"
+                                          MouseDoubleClick="FilesGrid_MouseDoubleClick"
+                                          Visibility="{Binding HasFileItems, Converter={StaticResource BoolToVis}}">
+                                    <DataGrid.Columns>
+                                        <DataGridTemplateColumn Width="48" IsReadOnly="False">
+                                            <DataGridTemplateColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridHeader}">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                                    <Setter Property="Padding" Value="0"/>
+                                                </Style>
+                                            </DataGridTemplateColumn.HeaderStyle>
+                                            <DataGridTemplateColumn.CellStyle>
+                                                <Style TargetType="DataGridCell" BasedOn="{StaticResource ModernDataGridCell}">
+                                                    <Setter Property="Padding" Value="0"/>
+                                                </Style>
+                                            </DataGridTemplateColumn.CellStyle>
+                                            <DataGridTemplateColumn.Header>
+                                                <CheckBox Style="{StaticResource CellCheckBox}"
+                                                          IsThreeState="True"
+                                                          Focusable="False"
+                                                          Click="HeaderSelectAll_Click"
+                                                          IsChecked="{Binding DataContext.AllFilesSelected, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"/>
+                                            </DataGridTemplateColumn.Header>
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox Style="{StaticResource CellCheckBox}"
+                                                              IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_FilePath}" Width="2.4*" MinWidth="200" IsReadOnly="True">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel LastChildFill="True">
+                                                        <ui:SymbolIcon DockPanel.Dock="Left" Symbol="DocumentText24"
+                                                                       FontSize="15" Margin="0,0,8,0"
+                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                                        <TextBlock Text="{Binding RelativePath}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center"
+                                                                   ToolTip="{Binding RelativePath}"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_Size}" Width="92" IsReadOnly="True">
+                                            <DataGridTemplateColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridHeader}">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Right"/>
+                                                </Style>
+                                            </DataGridTemplateColumn.HeaderStyle>
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding FileSizeText}"
+                                                               HorizontalAlignment="Stretch"
+                                                               TextAlignment="Right"
+                                                               Margin="0,0,6,0"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="12"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_DetectedEncoding}" Width="158" IsReadOnly="False">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,8,0">
+                                                        <ComboBox ItemsSource="{Binding DataContext.AvailableDetectedEncodings, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                                  SelectedItem="{Binding DetectedEncoding, UpdateSourceTrigger=PropertyChanged}"
+                                                                  ToolTip="{x:Static r:Res.Ui_EncodingEditTooltip}">
+                                                            <ComboBox.Style>
+                                                                <Style TargetType="ComboBox" BasedOn="{StaticResource InlineEncodingCombo}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DetectedEncoding}" Value="{x:Null}">
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding DetectedEncoding}" Value="">
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ComboBox.Style>
+                                                        </ComboBox>
+                                                        <TextBlock Text="{x:Static r:Res.Ui_EncodingUnknownPlaceholder}"
+                                                                   IsHitTestVisible="False"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="12,0,28,0"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource SystemFillColorCautionBrush}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DetectedEncoding}" Value="{x:Null}">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding DetectedEncoding}" Value="">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_TargetEncodingCol}" Width="124" IsReadOnly="True">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding TargetEncoding}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_Status}" Width="96" IsReadOnly="True">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border CornerRadius="10" Padding="9,2"
+                                                            HorizontalAlignment="Left"
+                                                            VerticalAlignment="Center">
+                                                        <Border.Background>
+                                                            <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Bg">
+                                                                <Binding Path="Status"/>
+                                                                <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                            </MultiBinding>
+                                                        </Border.Background>
+                                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="Medium">
+                                                            <TextBlock.Foreground>
+                                                                <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Fg">
+                                                                    <Binding Path="Status"/>
+                                                                    <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                                </MultiBinding>
+                                                            </TextBlock.Foreground>
+                                                        </TextBlock>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTemplateColumn Header="{x:Static r:Res.Ui_Details}" Width="*" MinWidth="140" IsReadOnly="True">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding StatusMessage}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"
+                                                               FontSize="12"
+                                                               ToolTip="{Binding StatusMessage}"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <!-- Empty state -->
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            MaxWidth="360"
+                                            Visibility="{Binding HasNoFileItems, Converter={StaticResource BoolToVis}}">
+                                    <Border Width="72" Height="72" CornerRadius="36"
+                                            HorizontalAlignment="Center"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                        <ui:SymbolIcon Symbol="FolderSearch24" FontSize="32"
+                                                       Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                    </Border>
+                                    <TextBlock Text="{x:Static r:Res.Ui_EmptyFilesTitle}"
+                                               FontSize="17" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Margin="0,16,0,6"/>
+                                    <TextBlock Text="{x:Static r:Res.Ui_EmptyFilesDesc}"
+                                               Style="{StaticResource CaptionText}" TextAlignment="Center"/>
+                                    <ui:Button Content="{x:Static r:Res.Ui_GoToConfig}"
+                                               Command="{Binding NavigateToCommand}" CommandParameter="0"
+                                               Appearance="Primary"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,18,0,0" Padding="18,8">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="Settings24" FontSize="16"/>
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Bottom action strip inside table card -->
+                            <Border Grid.Row="2"
+                                    Padding="16,12"
+                                    BorderThickness="0,1,0,0"
+                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                <DockPanel LastChildFill="True">
+                                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding SelectedFileCountText}" FontSize="12.5" FontWeight="Medium"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <ui:Button Content="{x:Static r:Res.Ui_PreviewSelected}"
+                                                   Command="{Binding PreviewSelectedCommand}"
+                                                   Appearance="Secondary"
+                                                   MinHeight="36" Padding="14,0"
+                                                   Margin="0,0,10,0">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Eye24" FontSize="16"/>
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                        <ui:Button Content="{x:Static r:Res.Ui_Convert}"
+                                                   Command="{Binding ConvertCommand}"
+                                                   Appearance="Primary"
+                                                   MinHeight="36" Padding="20,0"
+                                                   FontWeight="SemiBold">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Play24" FontSize="16"/>
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ================= Page 2: Conversion progress ================= -->
+                <Grid Visibility="{Binding SelectedTabIndex, Converter={StaticResource IntToVis}, ConverterParameter=2}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,18">
+                        <TextBlock Text="{x:Static r:Res.Ui_TabConvert}" Style="{StaticResource PageTitleText}"/>
+                        <TextBlock Text="{x:Static r:Res.Ui_ConvertPageDesc}" Style="{StaticResource PageSubtitleText}"/>
+                    </StackPanel>
+
+                    <ui:Card Grid.Row="1"
+                             Style="{StaticResource ModernCard}"
+                             Width="640"
+                             Padding="36,32"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center">
+                        <StackPanel>
+                            <!-- Job context pills -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,24">
+                                <Border Style="{StaticResource PillBadge}" Padding="10,4" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="CodeBlock24" FontSize="13" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Style="{StaticResource PillText}" Margin="6,0,0,0">
+                                            <Run Text="{x:Static r:Res.Ui_TargetEncodingCol}"/><Run Text="："/><Run Text="{Binding SelectedEncoding.DisplayName}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource PillBadge}" Padding="10,4" Margin="8,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="Folder24" FontSize="13" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Text="{Binding CurrentModeText}" Style="{StaticResource PillText}" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Ring + centered percentage -->
+                            <Grid Width="140" Height="140" HorizontalAlignment="Center">
+                                <ui:ProgressRing Width="132" Height="132"
+                                                 HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center"
+                                                 Progress="{Binding ProgressPercent}"
+                                                 IsIndeterminate="{Binding IsProgressIndeterminate}"/>
+                                <TextBlock Text="{Binding ProgressPercentText}"
+                                           FontSize="26" FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Grid>
+
+                            <ProgressBar Value="{Binding ProgressValue}"
+                                         Maximum="{Binding ProgressMaximum}"
+                                         Height="6" Margin="0,22,0,0"/>
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding ProgressDetailText}"
+                                           FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding StatusText}"
+                                           FontSize="12" Margin="12,0,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           TextAlignment="Right"
+                                           ToolTip="{Binding StatusText}"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            </Grid>
+
+                            <!-- Current file box -->
+                            <Border CornerRadius="8" Padding="14,12" Margin="0,20,0,0"
+                                    Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="DocumentText24" FontSize="14" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                        <TextBlock Text="{x:Static r:Res.Ui_ConvertingCurrentLabel}"
+                                                   FontSize="11.5" Margin="6,0,0,0"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Grid Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding CurrentFileName}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   FontSize="12.5"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding CurrentFileName}"/>
+                                        <TextBlock Text="{x:Static r:Res.Ui_ConvertingPreparing}"
+                                                   FontSize="12.5"
+                                                   IsHitTestVisible="False"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CurrentFileName}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <ui:Button Content="{x:Static r:Res.Ui_CancelConvert}"
+                                       Command="{Binding CancelCommand}"
+                                       Appearance="Danger"
+                                       HorizontalAlignment="Center"
+                                       MinWidth="148" Height="36"
+                                       Margin="0,22,0,0">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Dismiss24" FontSize="15"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                            <TextBlock Text="{x:Static r:Res.Ui_CancelHint}"
+                                       Style="{StaticResource CaptionText}"
+                                       TextAlignment="Center" Margin="0,14,0,0"/>
+                        </StackPanel>
+                    </ui:Card>
+                </Grid>
+
+                <!-- ================= Page 3: Report ================= -->
+                <Grid Visibility="{Binding SelectedTabIndex, Converter={StaticResource IntToVis}, ConverterParameter=3}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="{x:Static r:Res.Ui_ReportTitle}" Style="{StaticResource PageTitleText}"/>
+                        <TextBlock Text="{x:Static r:Res.Ui_ReportPageDesc}" Style="{StaticResource PageSubtitleText}"/>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <!-- Empty state before first conversion -->
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380"
+                                    Visibility="{Binding HasSummary, Converter={StaticResource InvBoolToVis}}">
+                            <Border Width="72" Height="72" CornerRadius="36"
+                                    HorizontalAlignment="Center"
+                                    Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                <ui:SymbolIcon Symbol="DocumentCheckmark24" FontSize="32"
+                                               Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                            </Border>
+                            <TextBlock Text="{x:Static r:Res.Ui_ReportEmptyTitle}"
+                                       FontSize="17" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Margin="0,16,0,6"/>
+                            <TextBlock Text="{x:Static r:Res.Ui_ReportEmptyDesc}"
+                                       Style="{StaticResource CaptionText}" TextAlignment="Center"/>
+                            <ui:Button Content="{x:Static r:Res.Ui_StartFirst}"
+                                       Command="{Binding NavigateToCommand}" CommandParameter="0"
+                                       Appearance="Primary"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,18,0,0" Padding="18,8">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Scan24" FontSize="16"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+
+                        <!-- Report body -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="0,10,6,0"
+                                      Visibility="{Binding HasSummary, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <!-- KPI cards -->
+                                <Grid Margin="0,0,0,16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Success -->
+                                    <ui:Card Grid.Column="0" Style="{StaticResource ModernCard}" Padding="16" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="42" Height="42" CornerRadius="10" VerticalAlignment="Center">
+                                                <Border.Background>
+                                                    <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Bg">
+                                                        <Binding Source="Success"/>
+                                                        <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                    </MultiBinding>
+                                                </Border.Background>
+                                                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="22">
+                                                    <ui:SymbolIcon.Foreground>
+                                                        <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Fg">
+                                                            <Binding Source="Success"/>
+                                                            <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                        </MultiBinding>
+                                                    </ui:SymbolIcon.Foreground>
+                                                </ui:SymbolIcon>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Summary.Success}" FontSize="26" FontWeight="Bold" LineHeight="30"/>
+                                                <TextBlock Text="{x:Static r:Res.VM_SuccessSection}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ui:Card>
+
+                                    <!-- Skipped -->
+                                    <ui:Card Grid.Column="1" Style="{StaticResource ModernCard}" Padding="16" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="42" Height="42" CornerRadius="10" VerticalAlignment="Center"
+                                                    Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                                <ui:SymbolIcon Symbol="ArrowForward24" FontSize="20"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Summary.Skipped}" FontSize="26" FontWeight="Bold" LineHeight="30"/>
+                                                <TextBlock Text="{x:Static r:Res.VM_SkippedSection}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ui:Card>
+
+                                    <!-- Failed -->
+                                    <ui:Card Grid.Column="2" Padding="16" Margin="0,0,12,0">
+                                        <ui:Card.Style>
+                                            <Style TargetType="ui:Card" BasedOn="{StaticResource ModernCard}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasReportFailures}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:Card.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="42" Height="42" CornerRadius="10" VerticalAlignment="Center">
+                                                <Border.Background>
+                                                    <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Bg">
+                                                        <Binding Source="Failed"/>
+                                                        <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                    </MultiBinding>
+                                                </Border.Background>
+                                                <ui:SymbolIcon Symbol="DismissCircle24" FontSize="22">
+                                                    <ui:SymbolIcon.Foreground>
+                                                        <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Fg">
+                                                            <Binding Source="Failed"/>
+                                                            <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                        </MultiBinding>
+                                                    </ui:SymbolIcon.Foreground>
+                                                </ui:SymbolIcon>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Summary.Failed}" FontSize="26" FontWeight="Bold" LineHeight="30"/>
+                                                <TextBlock Text="{x:Static r:Res.VM_FailedSection}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ui:Card>
+
+                                    <!-- Copied -->
+                                    <ui:Card Grid.Column="3" Style="{StaticResource ModernCard}" Padding="16">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="42" Height="42" CornerRadius="10" VerticalAlignment="Center">
+                                                <Border.Background>
+                                                    <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Bg">
+                                                        <Binding Source="Copied"/>
+                                                        <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                    </MultiBinding>
+                                                </Border.Background>
+                                                <ui:SymbolIcon Symbol="Copy24" FontSize="20">
+                                                    <ui:SymbolIcon.Foreground>
+                                                        <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Fg">
+                                                            <Binding Source="Copied"/>
+                                                            <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                        </MultiBinding>
+                                                    </ui:SymbolIcon.Foreground>
+                                                </ui:SymbolIcon>
+                                            </Border>
+                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Summary.Copied}" FontSize="26" FontWeight="Bold" LineHeight="30"/>
+                                                <TextBlock Text="{x:Static r:Res.VM_CopiedSection}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ui:Card>
+                                </Grid>
+
+                                <!-- Backup banner (in-place runs only) -->
+                                <ui:Card Margin="0,0,0,14">
+                                    <ui:Card.Style>
+                                        <Style TargetType="ui:Card" BasedOn="{StaticResource ModernCard}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding BackupDirectoryText}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding BackupDirectoryText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Card.Style>
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="True">
+                                            <ui:Button DockPanel.Dock="Right"
+                                                       Content="{x:Static r:Res.Ui_DeleteBackup}"
+                                                       Command="{Binding DeleteBackupCommand}"
+                                                       Appearance="Secondary"
+                                                       MinHeight="32" Padding="12,0" FontSize="12">
+                                                <ui:Button.Icon>
+                                                    <ui:SymbolIcon Symbol="Delete24" FontSize="14"/>
+                                                </ui:Button.Icon>
+                                            </ui:Button>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="20"
+                                                               Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                <TextBlock Text="{x:Static r:Res.Ui_BackupCardTitle}"
+                                                           Style="{StaticResource CardTitleText}" Margin="10,0,0,0"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding BackupDirectoryText}"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                   TextWrapping="Wrap" Margin="0,10,0,4"/>
+                                        <TextBlock Text="{x:Static r:Res.Ui_BackupCardHint}" Style="{StaticResource CaptionText}"/>
+                                    </StackPanel>
+                                </ui:Card>
+
+                                <!-- Output directory + follow-up actions -->
+                                <ui:Card Style="{StaticResource ModernCard}" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="{x:Static r:Res.Ui_OutputDir}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <DockPanel Margin="0,8,0,0" LastChildFill="True">
+                                            <ui:Button DockPanel.Dock="Right"
+                                                       Content="{x:Static r:Res.Ui_OpenFolder}"
+                                                       Command="{Binding OpenOutputFolderCommand}"
+                                                       Appearance="Secondary"
+                                                       Height="38" Padding="14,0" Margin="10,0,0,0">
+                                                <ui:Button.Icon>
+                                                    <ui:SymbolIcon Symbol="FolderOpen24" FontSize="15"/>
+                                                </ui:Button.Icon>
+                                            </ui:Button>
+                                            <ui:TextBox Text="{Binding Summary.OutputPath}"
+                                                        IsReadOnly="True" Height="38"
+                                                        VerticalContentAlignment="Center"
+                                                        FontFamily="{StaticResource MonoFont}" FontSize="12.5"/>
+                                        </DockPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                            <ui:Button Content="{x:Static r:Res.Ui_Rescan}"
+                                                       Command="{Binding ResetCommand}"
+                                                       Appearance="Primary"
+                                                       MinHeight="34" Padding="16,0" Margin="0,0,8,0">
+                                                <ui:Button.Icon>
+                                                    <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="15"/>
+                                                </ui:Button.Icon>
+                                            </ui:Button>
+                                            <ui:Button Content="{x:Static r:Res.Ui_SelectNewFolder}"
+                                                       Command="{Binding BrowseFolderCommand}"
+                                                       Appearance="Secondary"
+                                                       MinHeight="34" Padding="16,0">
+                                                <ui:Button.Icon>
+                                                    <ui:SymbolIcon Symbol="FolderOpen24" FontSize="15"/>
+                                                </ui:Button.Icon>
+                                            </ui:Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ui:Card>
+
+                                <!-- Sections -->
+                                <TextBlock Text="{x:Static r:Res.Ui_ReportHint}"
+                                           Style="{StaticResource CaptionText}" Margin="2,2,0,10"/>
+                                <ItemsControl ItemsSource="{Binding ReportSections}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <ui:CardExpander IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                                             CornerRadius="8"
+                                                             Margin="0,0,0,10"
+                                                             ContentPadding="0,0,0,8">
+                                                <ui:CardExpander.Header>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Border Width="28" Height="28" CornerRadius="7"
+                                                                VerticalAlignment="Center">
+                                                            <Border.Background>
+                                                                <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Bg">
+                                                                    <Binding Path="Kind"/>
+                                                                    <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                                </MultiBinding>
+                                                            </Border.Background>
+                                                            <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="16">
+                                                                <ui:SymbolIcon.Foreground>
+                                                                    <MultiBinding Converter="{StaticResource SemanticBrush}" ConverterParameter="Fg">
+                                                                        <Binding Path="Kind"/>
+                                                                        <Binding Path="DataContext.IsLightTheme" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                                    </MultiBinding>
+                                                                </ui:SymbolIcon.Foreground>
+                                                            </ui:SymbolIcon>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5"
+                                                                   VerticalAlignment="Center" Margin="10,0,8,0"/>
+                                                        <Border Style="{StaticResource PillBadge}">
+                                                            <TextBlock Text="{Binding Count}" Style="{StaticResource PillText}"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </ui:CardExpander.Header>
+                                                <StackPanel>
+                                                    <ListBox ItemsSource="{Binding Files}"
+                                                             MaxHeight="260"
+                                                             Padding="8,4,12,4"
+                                                             Background="Transparent"
+                                                             BorderThickness="0"
+                                                             SelectionMode="Single"
+                                                             VirtualizingPanel.IsVirtualizing="True"
+                                                             VirtualizingPanel.VirtualizationMode="Recycling">
+                                                        <ListBox.ItemContainerStyle>
+                                                            <Style TargetType="ListBoxItem">
+                                                                <Setter Property="Padding" Value="10,5"/>
+                                                                <Setter Property="Margin" Value="0,1"/>
+                                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                                <Setter Property="Background" Value="Transparent"/>
+                                                                <Setter Property="BorderThickness" Value="0"/>
+                                                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                                                <Setter Property="Template">
+                                                                    <Setter.Value>
+                                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                                            <Border x:Name="RowBg" CornerRadius="4"
+                                                                                    Background="{TemplateBinding Background}"
+                                                                                    Padding="{TemplateBinding Padding}">
+                                                                                <ContentPresenter HorizontalAlignment="Stretch"
+                                                                                                  VerticalAlignment="Center"
+                                                                                                  Content="{TemplateBinding Content}"
+                                                                                                  ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                                                            </Border>
+                                                                            <ControlTemplate.Triggers>
+                                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                                    <Setter TargetName="RowBg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                                                                                </Trigger>
+                                                                            </ControlTemplate.Triggers>
+                                                                        </ControlTemplate>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                            </Style>
+                                                        </ListBox.ItemContainerStyle>
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding}"
+                                                                           FontFamily="{StaticResource MonoFont}"
+                                                                           FontSize="12"
+                                                                           TextWrapping="Wrap"
+                                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                    <ui:Button Content="{x:Static r:Res.Ui_CopyPaths}"
+                                                               Tag="{Binding}"
+                                                               Click="CopySectionPaths_Click"
+                                                               HorizontalAlignment="Left"
+                                                               Appearance="Transparent"
+                                                               Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                                               Padding="8,4" Margin="6,2,0,0" FontSize="11.5">
+                                                        <ui:Button.Style>
+                                                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Count}" Value="0">
+                                                                        <Setter Property="IsEnabled" Value="False"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ui:Button.Style>
+                                                        <ui:Button.Icon>
+                                                            <ui:SymbolIcon Symbol="Copy16" FontSize="13"/>
+                                                        </ui:Button.Icon>
+                                                    </ui:Button>
+                                                </StackPanel>
+                                            </ui:CardExpander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- Status bar -->
+        <Border Grid.Row="2"
+                MinHeight="34"
+                Padding="16,0"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Grid.Column="0" Width="7" Height="7" Margin="0,0,8,0"
+                             VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsScanning}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsConverting}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Grid.Column="1" Text="{Binding StatusText}"
+                               FontSize="12" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding StatusText}"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+                    <TextBlock Text="{x:Static r:Res.Ui_TargetEncodingCol}" FontSize="11.5"
+                               VerticalAlignment="Center" Margin="0,0,6,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{Binding SelectedEncoding.DisplayName}" FontSize="11.5" FontWeight="Medium"
+                               VerticalAlignment="Center"/>
+                    <Border Width="1" Height="12" Margin="12,0"
+                            Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+                    <TextBlock Text="{Binding CurrentModeText}" FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Full-window drag-and-drop highlight overlay (hit-test invisible to avoid flicker) -->
+        <Grid Grid.Row="0" Grid.RowSpan="3"
+              Panel.ZIndex="100"
+              IsHitTestVisible="False"
+              Visibility="Collapsed"
+              x:Name="DropOverlay"
+              Background="{DynamicResource SmokeFillColorDefaultBrush}">
+            <Grid Margin="32">
+                <Rectangle RadiusX="12" RadiusY="12"
+                           StrokeThickness="2"
+                           StrokeDashArray="8 5"
+                           Stroke="{DynamicResource AccentFillColorDefaultBrush}"
+                           Fill="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="FolderOpen24" FontSize="56"
+                                   HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                    <TextBlock Text="{x:Static r:Res.Ui_DropOverlayTitle}"
+                               FontSize="24" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,20,0,8"/>
+                    <TextBlock Text="{x:Static r:Res.Ui_DropOverlayHint}"
+                               Style="{StaticResource PageSubtitleText}" TextAlignment="Center"/>
+                </StackPanel>
+            </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

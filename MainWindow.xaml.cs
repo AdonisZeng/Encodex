@@ -1,5 +1,10 @@
 using System.IO;
+using Encodex.Models;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using Encodex.Resources;
 using Encodex.Services;
 using Encodex.ViewModels;
@@ -27,28 +32,121 @@ namespace Encodex
                     failedUpdate, Res.Upd_DialogTitle, System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
         }
 
-        /// <summary>Drop a folder anywhere on the window to select it as the source.
-        /// Dropping a file selects its containing folder instead.</summary>
+        private static string? ExtractDroppedFolder(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop) ||
+                e.Data.GetData(DataFormats.FileDrop) is not string[] paths ||
+                paths.Length == 0)
+                return null;
+
+            if (Directory.Exists(paths[0]))
+                return paths[0];
+            if (File.Exists(paths[0]))
+                return Path.GetDirectoryName(paths[0]);
+            return null;
+        }
+
+        private void Window_DragEnter(object sender, DragEventArgs e)
+        {
+            bool canDrop = e.Data.GetDataPresent(DataFormats.FileDrop);
+            DropOverlay.Visibility = canDrop ? Visibility.Visible : Visibility.Collapsed;
+            e.Effects = canDrop ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void Window_DragOver(object sender, DragEventArgs e)
+        {
+            bool canDrop = e.Data.GetDataPresent(DataFormats.FileDrop);
+            DropOverlay.Visibility = canDrop ? Visibility.Visible : Visibility.Collapsed;
+            e.Effects = canDrop ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void Window_DragLeave(object sender, DragEventArgs e)
+        {
+            // Only hide when the cursor actually leaves the window (not when moving
+            // between child controls, which also raises DragLeave on the old child).
+            var pos = e.GetPosition(this);
+            if (pos.X < 0 || pos.Y < 0 || pos.X > ActualWidth || pos.Y > ActualHeight)
+                DropOverlay.Visibility = Visibility.Collapsed;
+        }
+
         private void Window_Drop(object sender, DragEventArgs e)
         {
-            if (DataContext is not MainViewModel vm)
-                return;
+            DropOverlay.Visibility = Visibility.Collapsed;
+            string? droppedFolder = ExtractDroppedFolder(e);
 
-            string? droppedFolder = null;
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
-                e.Data.GetData(DataFormats.FileDrop) is string[] paths &&
-                paths.Length > 0)
-            {
-                if (Directory.Exists(paths[0]))
-                    droppedFolder = paths[0];
-                else if (File.Exists(paths[0]))
-                    droppedFolder = Path.GetDirectoryName(paths[0]);
-            }
-
-            if (droppedFolder != null)
+            if (droppedFolder != null && DataContext is MainViewModel vm)
             {
                 vm.SourceFolderPath = droppedFolder;
                 vm.StatusText = string.Format(Res.VM_Selected, droppedFolder);
+                vm.SelectedTabIndex = 0;
+            }
+
+            e.Effects = droppedFolder != null ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void HeaderSelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                if (vm.AllFilesSelected != true)
+                    vm.SelectAllFilesCommand.Execute(null);
+                else
+                    vm.SelectNoFilesCommand.Execute(null);
+            }
+            e.Handled = true;
+        }
+
+        private void CopySectionPaths_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is not ReportSection section || section.Files.Count == 0)
+                return;
+
+            try
+            {
+                Clipboard.SetDataObject(string.Join(Environment.NewLine, section.Files), true);
+                if (DataContext is MainViewModel vm)
+                    vm.StatusText = string.Format(Res.VM_PathsCopied, section.Files.Count);
+            }
+            catch
+            {
+                // Clipboard contention with another process is non-fatal.
+            }
+            e.Handled = true;
+        }
+
+        /// <summary>Double-clicking a row previews its decoded text, except when the
+        /// user is interacting with an inline editor (encoding combo or checkbox).</summary>
+        private void FilesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is not DependencyObject source)
+                return;
+
+            bool onRow = false;
+            var current = source;
+            while (current != null)
+            {
+                if (current is ComboBox || current is ButtonBase)
+                    return;
+                if (current is DataGridRow)
+                {
+                    onRow = true;
+                    break;
+                }
+                if (current is System.Windows.Controls.DataGrid)
+                    break;
+
+                current = current is Visual visual
+                    ? VisualTreeHelper.GetParent(visual)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+
+            if (onRow && DataContext is MainViewModel vm && vm.PreviewSelectedCommand.CanExecute(null))
+            {
+                vm.PreviewSelectedCommand.Execute(null);
+                e.Handled = true;
             }
         }
     }

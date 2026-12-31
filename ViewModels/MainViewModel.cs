@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Encodex.Models;
@@ -80,9 +83,17 @@ public partial class MainViewModel : ObservableObject
     private bool _hasConverted;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercentText))]
+    [NotifyPropertyChangedFor(nameof(ProgressDetailText))]
+    [NotifyPropertyChangedFor(nameof(IsProgressIndeterminate))]
     private int _progressValue;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressPercent))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercentText))]
+    [NotifyPropertyChangedFor(nameof(ProgressDetailText))]
+    [NotifyPropertyChangedFor(nameof(IsProgressIndeterminate))]
     private int _progressMaximum = 100;
 
     [ObservableProperty]
@@ -93,6 +104,7 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>In-place conversion: rewrite source files (backed up to %TEMP% first).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentModeText))]
     private bool _isOverwriteInPlace;
 
     [ObservableProperty]
@@ -101,8 +113,18 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BackupDirectoryText))]
+    [NotifyPropertyChangedFor(nameof(HasSummary))]
+    [NotifyPropertyChangedFor(nameof(HasReportFailures))]
     [NotifyCanExecuteChangedFor(nameof(DeleteBackupCommand))]
     private ConversionSummary? _summary;
+
+    [ObservableProperty]
+    private string _fileFilterText = "";
+
+    [ObservableProperty]
+    private int _selectedFileFilterIndex;
+
+    private readonly HashSet<FileConversionItem> _subscribedFileItems = new();
 
     public ObservableCollection<EncodingOption> AvailableEncodings { get; }
     public ObservableCollection<ExtensionOption> ExtensionOptions { get; }
@@ -113,8 +135,8 @@ public partial class MainViewModel : ObservableObject
     /// instead of one per file.</summary>
     public RangeObservableCollection<FileConversionItem> FileItems { get; } = new();
 
-    /// <summary>Icon shown on the theme toggle button: the theme the button switches to.</summary>
-    public string ThemeIcon => IsLightTheme ? "🌙" : "☀️";
+    /// <summary>SymbolRegular name shown on the theme toggle button: the theme the button switches to.</summary>
+    public string ThemeIcon => IsLightTheme ? "WeatherMoon24" : "WeatherSunny24";
 
     /// <summary>Update button label: turns into a cancel action while a download runs.</summary>
     public string UpdateButtonText => IsDownloading ? Res.Ui_CancelUpdate : Res.Ui_CheckUpdate;
@@ -127,6 +149,59 @@ public partial class MainViewModel : ObservableObject
         => Summary?.BackupDirectory is { Length: > 0 } backup
             ? string.Format(Res.VM_BackupDir, backup)
             : null;
+
+    // --- Presentation-only helpers for the modern shell ---
+
+    public string VersionText => $"v{AppUpdateService.CurrentVersion}";
+
+    public string CurrentModeText => IsOverwriteInPlace ? Res.Ui_ModeInPlaceShort : Res.Ui_ModeNewFolderShort;
+
+    public double ProgressPercent
+        => ProgressMaximum > 0 ? Math.Max(0, Math.Min(100, ProgressValue * 100.0 / ProgressMaximum)) : 0;
+
+    public string ProgressPercentText => $"{ProgressPercent:0}%";
+
+    public string ProgressDetailText => $"{ProgressValue} / {ProgressMaximum}";
+
+    public bool IsProgressIndeterminate => ProgressMaximum <= 0;
+
+    public bool HasSummary => Summary != null;
+
+    public bool HasReportFailures => Summary is { Failed: > 0 };
+
+    public bool HasFileItems => FileItems.Count > 0;
+
+    public bool HasNoFileItems => FileItems.Count == 0;
+
+    public string SelectedExtensionCountText
+        => string.Format(Res.Ui_SelectedExtCount, ExtensionOptions.Count(o => o.IsSelected), ExtensionOptions.Count);
+
+    public string SelectedFileCountText
+        => string.Format(Res.Ui_SelectedFilesCount, FileItems.Count(f => f.IsSelected), FileItems.Count);
+
+    public bool? AllFilesSelected
+    {
+        get
+        {
+            if (FileItems.Count == 0)
+                return false;
+            int selected = FileItems.Count(f => f.IsSelected);
+            if (selected == FileItems.Count)
+                return true;
+            return selected == 0 ? false : null;
+        }
+    }
+
+    public string[] FileFilterOptions => new[]
+    {
+        Res.Ui_FilterAll,
+        Res.Ui_FilterAttention,
+        Res.Ui_FilterFailed
+    };
+
+    partial void OnFileFilterTextChanged(string value) => RefreshFileFilter();
+
+    partial void OnSelectedFileFilterIndexChanged(int value) => RefreshFileFilter();
 
     public MainViewModel()
         : this(new AppSettingsStore())
@@ -143,15 +218,114 @@ public partial class MainViewModel : ObservableObject
         // Build the grouped view; ExtensionOptions keeps a flat view of the very
         // same option instances for snapshotting and validation.
         ExtensionOptions = new ObservableCollection<ExtensionOption>();
+        string[] groupSymbols = { "Code24", "Globe24", "Database24", "DocumentText24", "Script24" };
+        int groupIndex = 0;
         foreach (var (name, extensions) in ExtensionProfile.GetDefaultGroups())
         {
             var options = extensions.Select(e => new ExtensionOption(e)).ToList();
             foreach (var option in options)
+            {
+                option.PropertyChanged += OnExtensionOptionPropertyChanged;
                 ExtensionOptions.Add(option);
-            ExtensionGroups.Add(new ExtensionGroup(name, options));
+            }
+            string symbol = groupIndex < groupSymbols.Length ? groupSymbols[groupIndex] : "Tag24";
+            groupIndex++;
+            ExtensionGroups.Add(new ExtensionGroup(name, options, symbol));
         }
 
+        ExtensionOptions.CollectionChanged += OnExtensionOptionsCollectionChanged;
+        FileItems.CollectionChanged += OnFileItemsCollectionChanged;
+
         RestoreSettings();
+    }
+
+    private void OnExtensionOptionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems != null)
+        {
+            foreach (ExtensionOption option in e.OldItems)
+                option.PropertyChanged -= OnExtensionOptionPropertyChanged;
+        }
+        if (e.NewItems != null)
+        {
+            foreach (ExtensionOption option in e.NewItems)
+                option.PropertyChanged += OnExtensionOptionPropertyChanged;
+        }
+        OnPropertyChanged(nameof(SelectedExtensionCountText));
+    }
+
+    private void OnExtensionOptionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ExtensionOption.IsSelected))
+            OnPropertyChanged(nameof(SelectedExtensionCountText));
+    }
+
+    private void OnFileItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // RangeObservableCollection.AddRange raises a single Reset without NewItems,
+        // so diff against a tracked set to keep per-item handlers leak-free.
+        var current = new HashSet<FileConversionItem>(FileItems);
+        foreach (var stale in _subscribedFileItems.Where(i => !current.Contains(i)).ToList())
+        {
+            stale.PropertyChanged -= OnFileItemPropertyChanged;
+            _subscribedFileItems.Remove(stale);
+        }
+        foreach (var item in FileItems)
+        {
+            if (_subscribedFileItems.Add(item))
+                item.PropertyChanged += OnFileItemPropertyChanged;
+        }
+
+        OnPropertyChanged(nameof(ScannedCountText));
+        OnPropertyChanged(nameof(SelectedFileCountText));
+        OnPropertyChanged(nameof(AllFilesSelected));
+        OnPropertyChanged(nameof(HasFileItems));
+        OnPropertyChanged(nameof(HasNoFileItems));
+        ConvertCommand.NotifyCanExecuteChanged();
+    }
+
+    private void OnFileItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FileConversionItem.IsSelected))
+        {
+            OnPropertyChanged(nameof(SelectedFileCountText));
+            OnPropertyChanged(nameof(AllFilesSelected));
+        }
+        else if (e.PropertyName == nameof(FileConversionItem.Status) && SelectedFileFilterIndex == 2)
+        {
+            RefreshFileFilter();
+        }
+    }
+
+    private void RefreshFileFilter()
+    {
+        // Never create/refresh the default CollectionView from a background or test
+        // thread: its dispatcher affinity is fixed at creation time. The predicate
+        // itself stays active on the view for subsequent add/reset notifications.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || !dispatcher.CheckAccess())
+            return;
+
+        var view = CollectionViewSource.GetDefaultView(FileItems);
+        view.Filter = obj =>
+        {
+            if (obj is not FileConversionItem item)
+                return false;
+
+            if (SelectedFileFilterIndex == 1 && !(item.IsBinary || string.IsNullOrWhiteSpace(item.DetectedEncoding)))
+                return false;
+            if (SelectedFileFilterIndex == 2 && item.Status != ConversionStatus.Failed)
+                return false;
+
+            string query = FileFilterText?.Trim() ?? "";
+            if (query.Length == 0)
+                return true;
+
+            return item.RelativePath.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                || (item.DetectedEncoding?.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                || (item.TargetEncoding?.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                || (item.StatusMessage?.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
+        };
     }
 
     /// <summary>Keep the file list's TargetEncoding column aligned with the selected
@@ -777,12 +951,48 @@ public partial class MainViewModel : ObservableObject
     private void ToggleTheme()
     {
         IsLightTheme = !IsLightTheme;
-        // Keep the window's default backdrop (None): only swap the theme resources.
+        // Keep Auto backdrop so Mica stays active across theme switches (and falls
+        // back gracefully on older Windows versions that lack Mica).
         ApplicationThemeManager.Apply(
             IsLightTheme ? ApplicationTheme.Light : ApplicationTheme.Dark,
-            Wpf.Ui.Controls.WindowBackdropType.None,
+            Wpf.Ui.Controls.WindowBackdropType.Auto,
             updateAccent: true);
         SaveSettings();
+    }
+
+    [RelayCommand]
+    private void SelectAllExtensions()
+    {
+        foreach (var option in ExtensionOptions)
+            option.IsSelected = true;
+    }
+
+    [RelayCommand]
+    private void ClearExtensions()
+    {
+        foreach (var option in ExtensionOptions)
+            option.IsSelected = false;
+    }
+
+    [RelayCommand]
+    private void SelectAllFiles()
+    {
+        foreach (var item in FileItems)
+            item.IsSelected = true;
+    }
+
+    [RelayCommand]
+    private void SelectNoFiles()
+    {
+        foreach (var item in FileItems)
+            item.IsSelected = false;
+    }
+
+    [RelayCommand]
+    private void NavigateTo(string? tabIndex)
+    {
+        if (int.TryParse(tabIndex, out int index) && index >= 0 && index <= 3)
+            SelectedTabIndex = index;
     }
 
     [RelayCommand]
@@ -852,6 +1062,8 @@ public partial class MainViewModel : ObservableObject
         ReportSections.Clear();
         ProgressValue = 0;
         CurrentFileName = "";
+        FileFilterText = "";
+        SelectedFileFilterIndex = 0;
         SelectedTabIndex = 0;
         StatusText = Res.VM_SelectFolder;
         ConvertCommand.NotifyCanExecuteChanged();
