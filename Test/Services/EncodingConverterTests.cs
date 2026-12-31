@@ -278,6 +278,110 @@ public class EncodingConverterTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_outputDir, "plain.txt")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConvertAsync_PureAsciiContent_ToUtf8NoBom_IsByteValidUtf8AndExplainedOnRescan(bool overwriteInPlace)
+    {
+        const string asciiText = "int main(void) { return 0; }\r\n// English only\r\n";
+        var gbk = Encoding.GetEncoding("GBK");
+        var utf8Bom = new UTF8Encoding(true);
+        var utf16Bom = new UnicodeEncoding(false, true);
+
+        var fixtures = new (string Name, byte[] SourceBytes)[]
+        {
+            ("ascii-labeled.txt", Encoding.ASCII.GetBytes(asciiText)),
+            ("utf8bom-ascii.txt", utf8Bom.GetPreamble().Concat(utf8Bom.GetBytes(asciiText)).ToArray()),
+            ("utf16le-ascii.txt", utf16Bom.GetPreamble().Concat(utf16Bom.GetBytes(asciiText)).ToArray())
+        };
+        // A non-ASCII GBK file in the same batch proves non-ASCII UTF-8 output is
+        // still labeled UTF-8 (无 BOM), not lumped into us-ascii.
+        const string chineseText = "温度传感器中文注释，用于验证非 ASCII 输出仍是 UTF-8 无 BOM。";
+        byte[] chineseBytes = gbk.GetBytes(chineseText);
+        fixtures = fixtures.Append(("gbk-chinese.txt", chineseBytes)).ToArray();
+
+        var detector = new EncodingDetector();
+        var items = new List<FileConversionItem>();
+        foreach (var (name, bytes) in fixtures)
+        {
+            var path = Path.Combine(_sourceDir, name);
+            File.WriteAllBytes(path, bytes);
+            var detected = detector.Detect(path);
+            items.Add(new FileConversionItem
+            {
+                RelativePath = name,
+                FileName = name,
+                FileSize = bytes.Length,
+                DetectedEncoding = detected.EncodingName,
+                IsSelected = true
+            });
+        }
+
+        ConversionSummary? summary = null;
+        try
+        {
+            summary = await new EncodingConverter().ConvertAsync(
+                items, _sourceDir, _outputDir, new UTF8Encoding(false),
+                overwriteInPlace: overwriteInPlace);
+
+            Assert.Equal(4, summary.Success);
+            Assert.Equal(0, summary.Failed);
+            Assert.Equal(0, summary.Skipped);
+
+            var strictUtf8 = new UTF8Encoding(false, true);
+            string resultDir = overwriteInPlace ? _sourceDir : _outputDir;
+            foreach (var item in items.Take(3))
+            {
+                var resultPath = Path.Combine(resultDir, item.RelativePath);
+                var resultBytes = File.ReadAllBytes(resultPath);
+
+                Assert.Equal(ConversionStatus.Success, item.Status);
+                Assert.Equal(Res.Conv_AsciiIsUtf8NoBom, item.StatusMessage);
+                Assert.All(resultBytes, b => Assert.True(b < 0x80, "pure ASCII output must not contain high bytes"));
+                Assert.Equal(asciiText, strictUtf8.GetString(resultBytes));
+                // Fundamental encoding fact: pure ASCII and BOM-less UTF-8 share
+                // the exact same byte sequence, so byte-based detection reports us-ascii.
+                Assert.Equal(EncodingDetector.AsciiName, detector.Detect(resultPath).EncodingName);
+            }
+
+            var chineseResult = items[3];
+            Assert.Equal(ConversionStatus.Success, chineseResult.Status);
+            Assert.Null(chineseResult.StatusMessage);
+            Assert.Equal(chineseText, strictUtf8.GetString(File.ReadAllBytes(Path.Combine(resultDir, chineseResult.RelativePath))));
+            Assert.Equal(EncodingDetector.Utf8NoBomName, detector.Detect(Path.Combine(resultDir, chineseResult.RelativePath)).EncodingName);
+        }
+        finally
+        {
+            if (summary?.BackupDirectory != null && Directory.Exists(summary.BackupDirectory))
+                Directory.Delete(summary.BackupDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAsync_Utf16WithEmbeddedNul_ToUtf8NoBom_DoesNotClaimUsAsciiOnRescan()
+    {
+        var utf16 = new UnicodeEncoding(false, true);
+        var sourceBytes = utf16.GetPreamble().Concat(utf16.GetBytes("abc\0def")).ToArray();
+        var path = Path.Combine(_sourceDir, "nul-in-utf16.txt");
+        File.WriteAllBytes(path, sourceBytes);
+        var item = new FileConversionItem
+        {
+            RelativePath = "nul-in-utf16.txt",
+            FileName = "nul-in-utf16.txt",
+            FileSize = sourceBytes.Length,
+            DetectedEncoding = "utf-16LE",
+            IsSelected = true
+        };
+
+        await new EncodingConverter().ConvertAsync(
+            new List<FileConversionItem> { item }, _sourceDir, _outputDir, new UTF8Encoding(false));
+
+        Assert.Equal(ConversionStatus.Success, item.Status);
+        Assert.Null(item.StatusMessage);
+        Assert.NotEqual(EncodingDetector.AsciiName,
+            new EncodingDetector().Detect(Path.Combine(_outputDir, item.RelativePath)).EncodingName);
+    }
+
     [Fact]
     public async Task CopyUnmatchedFilesAsync_CopiesAllFiles()
     {

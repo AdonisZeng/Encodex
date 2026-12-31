@@ -17,6 +17,13 @@ namespace Encodex
         public MainWindow()
         {
             InitializeComponent();
+            // WPF's button-specific PreviewMouseRightButtonDownEvent is a Direct (non-routing)
+            // event raised on the leaf element only. Listen to the tunneling PreviewMouseDown
+            // and filter for Right; handledEventsToo bypasses inner ButtonBase handling.
+            FilesGrid.AddHandler(
+                Mouse.PreviewMouseDownEvent,
+                new MouseButtonEventHandler(FilesGrid_PreviewMouseRightButtonDown),
+                handledEventsToo: true);
             DataContext = new MainViewModel();
 
             // Flush the configuration on close: a user who picked a folder, changed the
@@ -147,6 +154,33 @@ namespace Encodex
             {
                 vm.PreviewSelectedCommand.Execute(null);
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>Right-clicking a row selects that row before its context menu opens,
+        /// so the highlighted row and the menu's target folder are always the same.</summary>
+        private void FilesGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Right)
+                return;
+
+            var current = e.OriginalSource as DependencyObject;
+            while (current != null)
+            {
+                if (current is DataGridRow row)
+                {
+                    row.Focus();
+                    row.IsSelected = true;
+                    if (DataContext is MainViewModel vm && row.Item is FileConversionItem item)
+                        vm.SelectedFileItem = item;
+                    return;
+                }
+                if (current is System.Windows.Controls.DataGrid)
+                    return;
+
+                current = current is Visual visual
+                    ? VisualTreeHelper.GetParent(visual)
+                    : LogicalTreeHelper.GetParent(current);
             }
         }
     }

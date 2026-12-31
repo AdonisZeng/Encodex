@@ -428,6 +428,271 @@ public class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ScanOutputAsync_AfterNewFolderConversion_ScansResultDirectoryNotUntouchedSource()
+    {
+        var dir = Path.Combine(_tempDir, "src-scan-output");
+        Directory.CreateDirectory(dir);
+        var asciiBytes = Encoding.ASCII.GetBytes("int value = 42;\r\n// pure ASCII source\r\n");
+        var gbkPath = Path.Combine(dir, "zh.txt");
+        var asciiPath = Path.Combine(dir, "code.txt");
+        var gbkOriginal = Encoding.GetEncoding("GBK").GetBytes("温度传感器中文注释，用于区分纯 ASCII 与含中文 UTF-8 文件。");
+        File.WriteAllBytes(asciiPath, asciiBytes);
+        File.WriteAllBytes(gbkPath, gbkOriginal);
+
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = dir;
+        vm.SelectedEncoding = vm.AvailableEncodings.First(e => e.DisplayName == "UTF-8 (无 BOM)");
+        Assert.False(vm.CanScanOutput);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        await vm.ConvertCommand.ExecuteAsync(null);
+
+        var outputDir = vm.Summary!.OutputPath;
+        Assert.False(vm.IsOverwriteInPlace);
+        Assert.NotEqual(Path.GetFullPath(dir), Path.GetFullPath(outputDir));
+        Assert.True(vm.CanScanOutput);
+
+        await vm.ScanOutputCommand.ExecuteAsync(null);
+
+        Assert.Equal(Path.GetFullPath(outputDir), Path.GetFullPath(vm.SourceFolderPath));
+        Assert.Equal(1, vm.SelectedTabIndex);
+        Assert.Equal(2, vm.FileItems.Count);
+
+        // Original source tree was never modified by new-folder mode.
+        Assert.Equal(asciiBytes, File.ReadAllBytes(asciiPath));
+        Assert.Equal(gbkOriginal, File.ReadAllBytes(gbkPath));
+
+        var asciiItem = Assert.Single(vm.FileItems, i => i.FileName == "code.txt");
+        Assert.Equal(EncodingDetector.AsciiName, asciiItem.DetectedEncoding);
+        Assert.True(asciiItem.IsSelected);
+        var convertedAscii = File.ReadAllBytes(Path.Combine(outputDir, "code.txt"));
+        Assert.Equal(asciiBytes, convertedAscii);
+
+        var chineseItem = Assert.Single(vm.FileItems, i => i.FileName == "zh.txt");
+        Assert.Equal(EncodingDetector.Utf8NoBomName, chineseItem.DetectedEncoding);
+        Assert.Equal(
+            "温度传感器中文注释，用于区分纯 ASCII 与含中文 UTF-8 文件。",
+            new UTF8Encoding(false, true).GetString(File.ReadAllBytes(Path.Combine(outputDir, "zh.txt"))));
+    }
+
+    [Fact]
+    public async Task InPlacePureAsciiUtf8NoBom_RescanShowsUsAscii_WhileConversionSucceeded()
+    {
+        var dir = Path.Combine(_tempDir, "src-ascii-rescan");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "ascii.cs");
+        var original = Encoding.ASCII.GetBytes("namespace Demo { class C { } }\r\n");
+        File.WriteAllBytes(path, original);
+
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = dir;
+        vm.SelectedEncoding = vm.AvailableEncodings.First(e => e.DisplayName == "UTF-8 (无 BOM)");
+        vm.IsOverwriteInPlace = true;
+        await vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(EncodingDetector.AsciiName, Assert.Single(vm.FileItems).DetectedEncoding);
+
+        await vm.ConvertCommand.ExecuteAsync(null);
+
+        var convertedItem = Assert.Single(vm.FileItems);
+        Assert.Equal(ConversionStatus.Success, convertedItem.Status);
+        Assert.Equal(Encodex.Resources.Res.Conv_AsciiIsUtf8NoBom, convertedItem.StatusMessage);
+        Assert.Equal(EncodingDetector.AsciiName, convertedItem.DetectedEncoding);
+        Assert.Equal(original, File.ReadAllBytes(path));
+
+        await vm.ScanOutputCommand.ExecuteAsync(null);
+
+        var rescanned = Assert.Single(vm.FileItems);
+        Assert.Equal(EncodingDetector.AsciiName, rescanned.DetectedEncoding);
+        Assert.Equal(ConversionStatus.Pending, rescanned.Status);
+        Assert.Equal(original, File.ReadAllBytes(path));
+
+        if (vm.Summary?.BackupDirectory != null && Directory.Exists(vm.Summary.BackupDirectory))
+            Directory.Delete(vm.Summary.BackupDirectory, recursive: true);
+    }
+
+    [Fact]
+    public void ScanOutputCommand_CanExecute_TracksSummaryAndBusyStates()
+    {
+        Directory.CreateDirectory(_tempDir);
+        var vm = CreateViewModel();
+        Assert.False(vm.ScanOutputCommand.CanExecute(null));
+
+        vm.Summary = new ConversionSummary { OutputPath = _tempDir };
+        Assert.True(vm.ScanOutputCommand.CanExecute(null));
+
+        vm.IsConverting = true;
+        Assert.False(vm.ScanOutputCommand.CanExecute(null));
+        vm.IsConverting = false;
+        Assert.True(vm.ScanOutputCommand.CanExecute(null));
+
+        vm.IsScanning = true;
+        Assert.False(vm.ScanOutputCommand.CanExecute(null));
+        vm.IsScanning = false;
+        Assert.True(vm.ScanOutputCommand.CanExecute(null));
+
+        vm.Summary = new ConversionSummary { OutputPath = Path.Combine(_tempDir, "missing") };
+        Assert.False(vm.ScanOutputCommand.CanExecute(null));
+    }
+
+    private static FileConversionItem MakeFile(string relativePath, bool selected = true)
+        => new() { RelativePath = relativePath, FileName = Path.GetFileName(relativePath), IsSelected = selected };
+
+    [Fact]
+    public void FolderSelection_DirectOnly_RespectsSegmentBoundariesCaseAndSiblingFolders()
+    {
+        var vm = CreateViewModel();
+        var anchor = MakeFile("src/a.cs");
+        var sameDirUpperCase = MakeFile("SRC/b.cs");
+        var child = MakeFile("src/sub/c.cs");
+        var siblingPrefix = MakeFile("src2/d.cs");
+        var rootFileNamedLikeFolder = MakeFile("src");
+        foreach (var item in new[] { anchor, sameDirUpperCase, child, siblingPrefix, rootFileNamedLikeFolder })
+            vm.FileItems.Add(item);
+
+        vm.UncheckCurrentFolderFilesCommand.Execute(anchor);
+
+        Assert.False(anchor.IsSelected);
+        Assert.False(sameDirUpperCase.IsSelected);
+        Assert.True(child.IsSelected);
+        Assert.True(siblingPrefix.IsSelected);
+        Assert.True(rootFileNamedLikeFolder.IsSelected);
+        Assert.Contains("已取消勾选 2 个文件", vm.StatusText);
+        Assert.Null(vm.AllFilesSelected);
+        Assert.Contains("3 / 5", vm.SelectedFileCountText);
+    }
+
+    [Fact]
+    public void FolderSelection_RecursiveAndForwardSlashPaths_WorkTogether()
+    {
+        var vm = CreateViewModel();
+        var parent = MakeFile("src\\top.cs");
+        var anchor = MakeFile("src/sub/mid.cs");
+        var deepForwardSlash = MakeFile("src/sub/deep/leaf.cs");
+        var siblingPrefix = MakeFile("src/sub2/keep.cs");
+        var other = MakeFile("other/keep.cs");
+        foreach (var item in new[] { parent, anchor, deepForwardSlash, siblingPrefix, other })
+            vm.FileItems.Add(item);
+
+        // Anchor given with forward slashes: its containing directory is src/sub.
+        vm.UncheckFolderTreeFilesCommand.Execute(anchor);
+
+        Assert.True(parent.IsSelected);
+        Assert.False(anchor.IsSelected);
+        Assert.False(deepForwardSlash.IsSelected);
+        Assert.True(siblingPrefix.IsSelected);
+        Assert.True(other.IsSelected);
+
+        // "仅本目录" on src/sub re-checks anchor but not its child src/sub/deep.
+        vm.CheckCurrentFolderFilesCommand.Execute(anchor);
+        Assert.True(parent.IsSelected);
+        Assert.True(anchor.IsSelected);
+        Assert.False(deepForwardSlash.IsSelected);
+
+        // "仅本目录" on src unchecks top.cs only, not files in src/sub.
+        vm.UncheckCurrentFolderFilesCommand.Execute(parent);
+        Assert.False(parent.IsSelected);
+        Assert.True(anchor.IsSelected);
+        Assert.True(siblingPrefix.IsSelected);
+
+        // Check src/sub tree (anchor + deep) back on, without touching src/sub2.
+        vm.CheckFolderTreeFilesCommand.Execute(anchor);
+        Assert.False(parent.IsSelected);
+        Assert.True(anchor.IsSelected);
+        Assert.True(deepForwardSlash.IsSelected);
+        Assert.True(siblingPrefix.IsSelected);
+    }
+
+    [Fact]
+    public void FolderSelection_SourceRoot_DistinguishesRootFilesOnlyFromWholeTree()
+    {
+        var vm = CreateViewModel();
+        var rootA = MakeFile("a.cs");
+        var rootB = MakeFile("b.txt");
+        var nested = MakeFile("sub\\c.cs");
+        var deep = MakeFile("sub\\deep\\d.cs");
+        foreach (var item in new[] { rootA, rootB, nested, deep })
+            vm.FileItems.Add(item);
+
+        // Anchor at root: "仅本目录" unchecks only files directly in the root.
+        vm.UncheckCurrentFolderFilesCommand.Execute(rootA);
+        Assert.False(rootA.IsSelected);
+        Assert.False(rootB.IsSelected);
+        Assert.True(nested.IsSelected);
+        Assert.True(deep.IsSelected);
+        Assert.Contains("源文件夹根目录", vm.StatusText);
+
+        // Anchor at root: "含子文件夹" unchecks the whole source tree.
+        vm.UncheckFolderTreeFilesCommand.Execute(MakeFile("another-root.cs"));
+        Assert.False(rootA.IsSelected);
+        Assert.False(rootB.IsSelected);
+        Assert.False(nested.IsSelected);
+        Assert.False(deep.IsSelected);
+        Assert.Equal(false, vm.AllFilesSelected);
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../outside")]
+    [InlineData("a/../b")]
+    [InlineData("C:\\Windows")]
+    [InlineData("C:relative")]
+    [InlineData("/rooted/unix")]
+    public void SetRelativeFolderFilesSelected_RejectsEscapingOrRootedPaths(string badFolder)
+    {
+        var vm = CreateViewModel();
+        var item = MakeFile("src/a.cs", selected: true);
+        vm.FileItems.Add(item);
+
+        int matched = vm.SetRelativeFolderFilesSelected(badFolder, isSelected: false, includeSubdirectories: true);
+
+        Assert.Equal(0, matched);
+        Assert.True(item.IsSelected);
+        Assert.Equal(Encodex.Resources.Res.VM_FolderSelectionInvalid, vm.StatusText);
+    }
+
+    [Fact]
+    public void TryGetRelativeFolderUnderSource_AcceptsOnlySourceAndItsRealSubfolders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "encodex-folder-scope-src");
+        var vm = CreateViewModel();
+        vm.SourceFolderPath = root;
+
+        Assert.True(vm.TryGetRelativeFolderUnderSource(root, out var rootRel));
+        Assert.Equal("", rootRel);
+        Assert.True(vm.TryGetRelativeFolderUnderSource(Path.Combine(root, "Lib", "Sub") + "\\", out var subRel));
+        Assert.Equal(Path.Combine("Lib", "Sub"), subRel);
+        Assert.True(vm.TryGetRelativeFolderUnderSource(root.ToUpperInvariant(), out _));
+
+        Assert.False(vm.TryGetRelativeFolderUnderSource(root + "-sibling\\a.cs", out _));
+        Assert.False(vm.TryGetRelativeFolderUnderSource(Path.Combine(root, ".."), out _));
+        Assert.False(vm.TryGetRelativeFolderUnderSource(Path.Combine(Path.GetTempPath(), "elsewhere"), out _));
+        Assert.False(vm.TryGetRelativeFolderUnderSource(null, out _));
+    }
+
+    [Fact]
+    public void UncheckSpecifiedFolderCommand_CanExecute_TracksItemsAndBusyStates()
+    {
+        var vm = CreateViewModel();
+        Assert.False(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+
+        vm.FileItems.Add(MakeFile("src/a.cs"));
+        Assert.True(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+
+        vm.IsConverting = true;
+        Assert.False(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+        vm.IsConverting = false;
+        Assert.True(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+
+        vm.IsScanning = true;
+        Assert.False(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+        vm.IsScanning = false;
+        Assert.True(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+
+        vm.FileItems.Clear();
+        Assert.False(vm.UncheckSpecifiedFolderCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task HasConverted_BlocksConvertUntilRescan()
     {
         var dir = Path.Combine(_tempDir, "src3");

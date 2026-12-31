@@ -42,7 +42,9 @@ public static class Res
     public static string Ui_ReportFiles => Get("Ui_ReportFiles");
     public static string Ui_OutputDir => Get("Ui_OutputDir");
     public static string Ui_OpenFolder => Get("Ui_OpenFolder");
-    public static string Ui_Rescan => Get("Ui_Rescan");
+    public static string Ui_ScanOutput => Get("Ui_ScanOutput");
+    public static string Ui_BackToConfig => Get("Ui_BackToConfig");
+    public static string Ui_BackToConfigTooltip => Get("Ui_BackToConfigTooltip");
     public static string Ui_SelectNewFolder => Get("Ui_SelectNewFolder");
     public static string Ui_CheckUpdate => Get("Ui_CheckUpdate");
     public static string Ui_CheckUpdateTooltip => Get("Ui_CheckUpdateTooltip");
@@ -75,6 +77,13 @@ public static class Res
     public static string Ui_ClearAll => Get("Ui_ClearAll");
     public static string Ui_ScanningInProgress => Get("Ui_ScanningInProgress");
     public static string Ui_FilesPageDesc => Get("Ui_FilesPageDesc");
+    public static string Ui_UncheckFolderButton => Get("Ui_UncheckFolderButton");
+    public static string Ui_UncheckFolderButtonTooltip => Get("Ui_UncheckFolderButtonTooltip");
+    public static string Ui_UncheckFolderDialogTitle => Get("Ui_UncheckFolderDialogTitle");
+    public static string Menu_CheckFolderDirect => Get("Menu_CheckFolderDirect");
+    public static string Menu_CheckFolderRecursive => Get("Menu_CheckFolderRecursive");
+    public static string Menu_UncheckFolderDirect => Get("Menu_UncheckFolderDirect");
+    public static string Menu_UncheckFolderRecursive => Get("Menu_UncheckFolderRecursive");
     public static string Ui_SearchPlaceholder => Get("Ui_SearchPlaceholder");
     public static string Ui_FilterAll => Get("Ui_FilterAll");
     public static string Ui_FilterAttention => Get("Ui_FilterAttention");
@@ -152,6 +161,15 @@ public static class Res
     public static string VM_UpdateFailed => Get("VM_UpdateFailed");
     public static string VM_ConvertFailed => Get("VM_ConvertFailed");
     public static string VM_FolderDialogDescription => Get("VM_FolderDialogDescription");
+    public static string VM_UncheckFolderDialogDescription => Get("VM_UncheckFolderDialogDescription");
+    public static string VM_UncheckFolderOutsideSource => Get("VM_UncheckFolderOutsideSource");
+    public static string VM_UncheckFolderScopePrompt => Get("VM_UncheckFolderScopePrompt");
+    public static string VM_FolderSelectionInvalid => Get("VM_FolderSelectionInvalid");
+    public static string VM_FolderFilesChecked => Get("VM_FolderFilesChecked");
+    public static string VM_FolderFilesUnchecked => Get("VM_FolderFilesUnchecked");
+    public static string VM_FolderScopeDirect => Get("VM_FolderScopeDirect");
+    public static string VM_FolderScopeRecursive => Get("VM_FolderScopeRecursive");
+    public static string VM_RootFolderName => Get("VM_RootFolderName");
     public static string VM_CustomGroup => Get("VM_CustomGroup");
     public static string VM_MandatoryUpdate => Get("VM_MandatoryUpdate");
     public static string VM_RefreshFailed => Get("VM_RefreshFailed");
@@ -163,6 +181,7 @@ public static class Res
     // --- EncodingConverter status messages ---
     public static string Conv_UnknownCopy => Get("Conv_UnknownCopy");
     public static string Conv_SameCopy => Get("Conv_SameCopy");
+    public static string Conv_AsciiIsUtf8NoBom => Get("Conv_AsciiIsUtf8NoBom");
     public static string Conv_DecodeFailed => Get("Conv_DecodeFailed");
     public static string Conv_EncodeFailed => Get("Conv_EncodeFailed");
     public static string Conv_EmptyFile => Get("Conv_EmptyFile");

@@ -35,7 +35,9 @@
   <data name="Ui_ReportFiles" xml:space="preserve"><value>{0} 个文件</value></data>
   <data name="Ui_OutputDir" xml:space="preserve"><value>输出目录</value></data>
   <data name="Ui_OpenFolder" xml:space="preserve"><value>打开文件夹</value></data>
-  <data name="Ui_Rescan" xml:space="preserve"><value>重新扫描</value></data>
+  <data name="Ui_ScanOutput" xml:space="preserve"><value>扫描结果目录</value></data>
+  <data name="Ui_BackToConfig" xml:space="preserve"><value>返回配置（重置列表）</value></data>
+  <data name="Ui_BackToConfigTooltip" xml:space="preserve"><value>清空当前文件列表并返回源文件夹配置页（不会改动磁盘文件）</value></data>
   <data name="Ui_SelectNewFolder" xml:space="preserve"><value>选择新文件夹</value></data>
   <data name="Ui_CheckUpdate" xml:space="preserve"><value>检查更新</value></data>
   <data name="Ui_CheckUpdateTooltip" xml:space="preserve"><value>检查更新</value></data>
@@ -74,7 +76,14 @@
   <data name="Ui_StatusCopied" xml:space="preserve"><value>已复制</value></data>
   <data name="Ui_StatusCancelled" xml:space="preserve"><value>已取消</value></data>
   <data name="Ui_ScanningInProgress" xml:space="preserve"><value>正在扫描并检测编码...</value></data>
-  <data name="Ui_FilesPageDesc" xml:space="preserve"><value>核对自动检测到的编码，点击编码列可直接纠正；双击文件行可预览内容。</value></data>
+  <data name="Ui_FilesPageDesc" xml:space="preserve"><value>点击编码列可纠正源编码，双击行可预览，右键行可按文件夹批量勾选/取消。注意：us-ascii 表示内容全为 ASCII 字符，其字节与 UTF-8（无 BOM）完全相同，转为 UTF-8 无 BOM 后重扫仍会显示 us-ascii。</value></data>
+  <data name="Ui_UncheckFolderButton" xml:space="preserve"><value>取消指定文件夹…</value></data>
+  <data name="Ui_UncheckFolderButtonTooltip" xml:space="preserve"><value>选择一个文件夹，批量取消勾选其中（可选是否包含子文件夹）的所有已扫描文件</value></data>
+  <data name="Ui_UncheckFolderDialogTitle" xml:space="preserve"><value>按文件夹设置勾选</value></data>
+  <data name="Menu_CheckFolderDirect" xml:space="preserve"><value>勾选所在文件夹（仅本目录）</value></data>
+  <data name="Menu_CheckFolderRecursive" xml:space="preserve"><value>勾选所在文件夹（含子文件夹）</value></data>
+  <data name="Menu_UncheckFolderDirect" xml:space="preserve"><value>取消勾选所在文件夹（仅本目录）</value></data>
+  <data name="Menu_UncheckFolderRecursive" xml:space="preserve"><value>取消勾选所在文件夹（含子文件夹）</value></data>
   <data name="Ui_SearchPlaceholder" xml:space="preserve"><value>搜索文件路径或编码...</value></data>
   <data name="Ui_FilterAll" xml:space="preserve"><value>全部文件</value></data>
   <data name="Ui_FilterAttention" xml:space="preserve"><value>需关注（未知编码 / 二进制）</value></data>
@@ -84,7 +93,7 @@
   <data name="Ui_EmptyFilesDesc" xml:space="preserve"><value>前往配置页选择源文件夹并点击「扫描文件」，即可在此核对每个文件的编码。</value></data>
   <data name="Ui_GoToConfig" xml:space="preserve"><value>前往配置</value></data>
   <data name="Ui_EncodingUnknownPlaceholder" xml:space="preserve"><value>未知 · 点击指定</value></data>
-  <data name="Ui_EncodingEditTooltip" xml:space="preserve"><value>点击下拉框可手动纠正该文件的源编码</value></data>
+  <data name="Ui_EncodingEditTooltip" xml:space="preserve"><value>点击下拉框可手动纠正源编码。us-ascii 表示纯 ASCII 内容，其字节与 UTF-8（无 BOM）完全相同。</value></data>
   <data name="Ui_ConvertLockedHint" xml:space="preserve"><value>已改写文件的编码未能重新检测。为防止二次解码造成乱码，「执行转换」已锁定，请重新扫描后再试。</value></data>
   <data name="Ui_ConvertPageDesc" xml:space="preserve"><value>正在后台并发转换并复制文件，期间可以随时取消。</value></data>
   <data name="Ui_ConvertingIdleDesc" xml:space="preserve"><value>转换任务尚未开始。请先在文件列表确认要转换的文件后点击「执行转换」。</value></data>
@@ -150,12 +159,22 @@
   <data name="VM_RefreshFailed" xml:space="preserve"><value>转换完成，但无法重新检测已覆盖文件的编码；「执行转换」已锁定，请重新扫描后再试。</value></data>
   <data name="VM_RefreshFailedShort" xml:space="preserve"><value>已改写文件的编码无法重新检测；「执行转换」已锁定，请重新扫描后再试。</value></data>
   <data name="VM_FolderDialogDescription" xml:space="preserve"><value>选择项目文件夹</value></data>
+  <data name="VM_UncheckFolderDialogDescription" xml:space="preserve"><value>选择要取消勾选文件的文件夹（限当前源文件夹内部）</value></data>
+  <data name="VM_UncheckFolderOutsideSource" xml:space="preserve"><value>所选文件夹不在当前源文件夹内。请选择当前源文件夹或其子文件夹。</value></data>
+  <data name="VM_UncheckFolderScopePrompt" xml:space="preserve"><value>是否同时取消勾选其子文件夹中的文件？&#x0D;&#x0A;&#x0D;&#x0A;「是」：包含所有子文件夹&#x0D;&#x0A;「否」：仅限所选文件夹本身&#x0D;&#x0A;「取消」：不执行操作</value></data>
+  <data name="VM_FolderSelectionInvalid" xml:space="preserve"><value>无效的文件夹路径（请使用源文件夹内部的相对目录）</value></data>
+  <data name="VM_FolderFilesChecked" xml:space="preserve"><value>已勾选 {0} 个文件（目录：{1}，范围：{2}）</value></data>
+  <data name="VM_FolderFilesUnchecked" xml:space="preserve"><value>已取消勾选 {0} 个文件（目录：{1}，范围：{2}）</value></data>
+  <data name="VM_FolderScopeDirect" xml:space="preserve"><value>仅当前目录</value></data>
+  <data name="VM_FolderScopeRecursive" xml:space="preserve"><value>含子文件夹</value></data>
+  <data name="VM_RootFolderName" xml:space="preserve"><value>源文件夹根目录</value></data>
   <data name="VM_CustomGroup" xml:space="preserve"><value>自定义</value></data>
   <data name="VM_MandatoryUpdate" xml:space="preserve"><value>发现强制更新版本（当前 v{1} → 最新 v{0}）。
 
 点击确定立即开始下载并安装。</value></data>
   <data name="Conv_UnknownCopy" xml:space="preserve"><value>无法可靠识别源编码，已中止转换以防乱码（源文件未改动，可手动指定编码后重试）</value></data>
   <data name="Conv_SameCopy" xml:space="preserve"><value>编码相同，原样复制</value></data>
+  <data name="Conv_AsciiIsUtf8NoBom" xml:space="preserve"><value>已生成 UTF-8 无 BOM；内容为纯 ASCII，字节与 ASCII 相同，重扫仍显示 us-ascii</value></data>
   <data name="Conv_DecodeFailed" xml:space="preserve"><value>源字节与指定编码不符，已中止转换以防乱码（源文件未改动）</value></data>
   <data name="Conv_EncodeFailed" xml:space="preserve"><value>目标编码无法表示部分字符，已中止转换以防乱码（源文件未改动）</value></data>
   <data name="Conv_EmptyFile" xml:space="preserve"><value>空文件，无需转换</value></data>

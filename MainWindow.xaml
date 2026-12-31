@@ -492,7 +492,7 @@
                                     <TextBlock Text="{Binding ScannedCountText}" Style="{StaticResource PillText}"/>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="{x:Static r:Res.Ui_FilesPageDesc}" Style="{StaticResource PageSubtitleText}"/>
+                            <TextBlock Text="{x:Static r:Res.Ui_FilesPageDesc}" Style="{StaticResource PageSubtitleText}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Grid>
 
@@ -500,11 +500,6 @@
                     <Grid Grid.Row="1" Margin="0,16,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="224"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <ui:TextBox Grid.Column="0"
@@ -513,26 +508,38 @@
                                     PlaceholderText="{x:Static r:Res.Ui_SearchPlaceholder}"
                                     ClearButtonEnabled="True"
                                     Height="34"
+                                    Margin="0,0,10,0"
                                     VerticalContentAlignment="Center">
                             <ui:TextBox.Icon>
                                 <ui:SymbolIcon Symbol="Search24" FontSize="15"/>
                             </ui:TextBox.Icon>
                         </ui:TextBox>
-                        <ComboBox Grid.Column="2"
-                                  ItemsSource="{Binding FileFilterOptions}"
-                                  SelectedIndex="{Binding SelectedFileFilterIndex}"
-                                  Height="34" Padding="10,0"
-                                  VerticalContentAlignment="Center"/>
-                        <ui:Button Grid.Column="4"
-                                   Content="{x:Static r:Res.Ui_SelectAll}"
-                                   Command="{Binding SelectAllFilesCommand}"
-                                   Appearance="Secondary"
-                                   Height="34" Padding="12,0" FontSize="12"/>
-                        <ui:Button Grid.Column="6"
-                                   Content="{x:Static r:Res.Ui_SelectNone}"
-                                   Command="{Binding SelectNoFilesCommand}"
-                                   Appearance="Transparent"
-                                   Height="34" Padding="10,0" FontSize="12"/>
+                        <WrapPanel Grid.Column="1">
+                            <ComboBox ItemsSource="{Binding FileFilterOptions}"
+                                      SelectedIndex="{Binding SelectedFileFilterIndex}"
+                                      Width="200" Height="34" Padding="10,0"
+                                      Margin="0,0,8,0"
+                                      VerticalContentAlignment="Center"/>
+                            <ui:Button Content="{x:Static r:Res.Ui_SelectAll}"
+                                       Command="{Binding SelectAllFilesCommand}"
+                                       Appearance="Secondary"
+                                       Height="34" Padding="12,0" FontSize="12"
+                                       Margin="0,0,6,0"/>
+                            <ui:Button Content="{x:Static r:Res.Ui_SelectNone}"
+                                       Command="{Binding SelectNoFilesCommand}"
+                                       Appearance="Transparent"
+                                       Height="34" Padding="10,0" FontSize="12"
+                                       Margin="0,0,8,0"/>
+                            <ui:Button Content="{x:Static r:Res.Ui_UncheckFolderButton}"
+                                       Command="{Binding UncheckSpecifiedFolderCommand}"
+                                       ToolTip="{x:Static r:Res.Ui_UncheckFolderButtonTooltip}"
+                                       Appearance="Secondary"
+                                       Height="34" Padding="12,0" FontSize="12">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Folder24" FontSize="15"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </WrapPanel>
                     </Grid>
 
                     <!-- Table card -->
@@ -556,13 +563,41 @@
                                         Visibility="{Binding HasConverted, Converter={StaticResource BoolToVis}}"/>
 
                             <Grid Grid.Row="1" Margin="6,0,6,0">
-                                <DataGrid Style="{StaticResource ModernDataGrid}"
+                                <DataGrid x:Name="FilesGrid"
+                                          Style="{StaticResource ModernDataGrid}"
                                           ItemsSource="{Binding FileItems}"
                                           SelectedItem="{Binding SelectedFileItem}"
                                           SelectionMode="Single"
                                           IsReadOnly="False"
                                           MouseDoubleClick="FilesGrid_MouseDoubleClick"
                                           Visibility="{Binding HasFileItems, Converter={StaticResource BoolToVis}}">
+                                    <DataGrid.RowStyle>
+                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource ModernDataGridRow}">
+                                            <!-- Bridge row -> owning DataGrid's DataContext (VM). Using x:Reference
+                                                 FilesGrid inside RowStyle is a WPF cyclic dependency and throws at
+                                                 XAML load time; ContextMenu lives in a Popup outside the visual tree. -->
+                                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                            <Setter Property="ContextMenu">
+                                                <Setter.Value>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="{x:Static r:Res.Menu_CheckFolderDirect}"
+                                                                  Command="{Binding PlacementTarget.Tag.CheckCurrentFolderFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                        <MenuItem Header="{x:Static r:Res.Menu_CheckFolderRecursive}"
+                                                                  Command="{Binding PlacementTarget.Tag.CheckFolderTreeFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="{x:Static r:Res.Menu_UncheckFolderDirect}"
+                                                                  Command="{Binding PlacementTarget.Tag.UncheckCurrentFolderFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                        <MenuItem Header="{x:Static r:Res.Menu_UncheckFolderRecursive}"
+                                                                  Command="{Binding PlacementTarget.Tag.UncheckFolderTreeFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                    </ContextMenu>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </DataGrid.RowStyle>
                                     <DataGrid.Columns>
                                         <DataGridTemplateColumn Width="48" IsReadOnly="False">
                                             <DataGridTemplateColumn.HeaderStyle>
@@ -1128,13 +1163,22 @@
                                                         VerticalContentAlignment="Center"
                                                         FontFamily="{StaticResource MonoFont}" FontSize="12.5"/>
                                         </DockPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                            <ui:Button Content="{x:Static r:Res.Ui_Rescan}"
-                                                       Command="{Binding ResetCommand}"
+                                        <WrapPanel Margin="0,14,0,0">
+                                            <ui:Button Content="{x:Static r:Res.Ui_ScanOutput}"
+                                                       Command="{Binding ScanOutputCommand}"
                                                        Appearance="Primary"
                                                        MinHeight="34" Padding="16,0" Margin="0,0,8,0">
                                                 <ui:Button.Icon>
                                                     <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="15"/>
+                                                </ui:Button.Icon>
+                                            </ui:Button>
+                                            <ui:Button Content="{x:Static r:Res.Ui_BackToConfig}"
+                                                       Command="{Binding ResetCommand}"
+                                                       Appearance="Secondary"
+                                                       MinHeight="34" Padding="16,0" Margin="0,0,8,0"
+                                                       ToolTip="{x:Static r:Res.Ui_BackToConfigTooltip}">
+                                                <ui:Button.Icon>
+                                                    <ui:SymbolIcon Symbol="Settings24" FontSize="15"/>
                                                 </ui:Button.Icon>
                                             </ui:Button>
                                             <ui:Button Content="{x:Static r:Res.Ui_SelectNewFolder}"
@@ -1145,7 +1189,7 @@
                                                     <ui:SymbolIcon Symbol="FolderOpen24" FontSize="15"/>
                                                 </ui:Button.Icon>
                                             </ui:Button>
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </ui:Card>
 

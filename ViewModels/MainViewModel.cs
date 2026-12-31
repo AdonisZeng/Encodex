@@ -55,7 +55,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ScanOutputCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResetCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UncheckSpecifiedFolderCommand))]
     private bool _isScanning;
 
     [ObservableProperty]
@@ -69,6 +71,8 @@ public partial class MainViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResetCommand))]
     [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ScanOutputCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UncheckSpecifiedFolderCommand))]
     private bool _isConverting;
 
     [ObservableProperty]
@@ -116,6 +120,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSummary))]
     [NotifyPropertyChangedFor(nameof(HasReportFailures))]
     [NotifyCanExecuteChangedFor(nameof(DeleteBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ScanOutputCommand))]
     private ConversionSummary? _summary;
 
     [ObservableProperty]
@@ -282,6 +287,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasFileItems));
         OnPropertyChanged(nameof(HasNoFileItems));
         ConvertCommand.NotifyCanExecuteChanged();
+        UncheckSpecifiedFolderCommand.NotifyCanExecuteChanged();
     }
 
     private void OnFileItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -339,6 +345,12 @@ public partial class MainViewModel : ObservableObject
     }
 
     public bool CanScan => !string.IsNullOrEmpty(SourceFolderPath) && !IsConverting && !IsScanning;
+    public bool CanScanOutput
+        => !IsConverting && !IsScanning
+           && Summary != null
+           && !string.IsNullOrWhiteSpace(Summary.OutputPath)
+           && Directory.Exists(Summary.OutputPath);
+    public bool CanUncheckSpecifiedFolder => FileItems.Count > 0 && !IsConverting && !IsScanning;
     public bool CanConvert => FileItems.Count > 0 && !IsConverting && !HasConverted;
     public bool CanCancel => IsConverting;
     public bool CanReset => !IsScanning && !IsConverting;
@@ -494,6 +506,25 @@ public partial class MainViewModel : ObservableObject
         {
             IsScanning = false;
         }
+    }
+
+    /// <summary>Scans the directory that the last conversion actually wrote to
+    /// (Summary.OutputPath), so the user verifies converted results instead of
+    /// accidentally re-scanning an untouched source folder after a new-folder run.
+    /// Keeps the selected mode and extension profile; fresh detections replace
+    /// any stale scan/conversion state.</summary>
+    [RelayCommand(CanExecute = nameof(CanScanOutput))]
+    private async Task ScanOutputAsync()
+    {
+        var outputPath = Summary?.OutputPath;
+        if (string.IsNullOrWhiteSpace(outputPath) || !Directory.Exists(outputPath))
+        {
+            StatusText = Res.VM_SelectValidFolder;
+            return;
+        }
+
+        SourceFolderPath = Path.GetFullPath(outputPath);
+        await ScanAsync();
     }
 
     /// <summary>Detects one file, degrading a file that vanished or turned unreadable
@@ -986,6 +1017,207 @@ public partial class MainViewModel : ObservableObject
     {
         foreach (var item in FileItems)
             item.IsSelected = false;
+    }
+
+    // --- Folder-scoped checkbox batch actions (file list toolbar + row context menu) ---
+
+    [RelayCommand]
+    private void CheckCurrentFolderFiles(FileConversionItem? anchor)
+        => ApplyAnchorFolderSelection(anchor, isSelected: true, includeSubdirectories: false);
+
+    [RelayCommand]
+    private void UncheckCurrentFolderFiles(FileConversionItem? anchor)
+        => ApplyAnchorFolderSelection(anchor, isSelected: false, includeSubdirectories: false);
+
+    [RelayCommand]
+    private void CheckFolderTreeFiles(FileConversionItem? anchor)
+        => ApplyAnchorFolderSelection(anchor, isSelected: true, includeSubdirectories: true);
+
+    [RelayCommand]
+    private void UncheckFolderTreeFiles(FileConversionItem? anchor)
+        => ApplyAnchorFolderSelection(anchor, isSelected: false, includeSubdirectories: true);
+
+    private void ApplyAnchorFolderSelection(FileConversionItem? anchor, bool isSelected, bool includeSubdirectories)
+    {
+        if (anchor == null)
+            return;
+
+        var path = NormalizeRelativeFilePath(anchor.RelativePath);
+        int slash = path.LastIndexOf('\\');
+        string folder = slash >= 0 ? path.Substring(0, slash) : string.Empty;
+        SetRelativeFolderFilesSelected(folder, isSelected, includeSubdirectories);
+    }
+
+    /// <summary>Checks or unchecks all scanned items under a folder given as a path
+    /// relative to the source root ("" or "." = source root). Matches on directory
+    /// segment boundaries (so "src" never touches "src2") and ignores case, as
+    /// Windows paths do. Returns the number of matching items.</summary>
+    internal int SetRelativeFolderFilesSelected(
+        string? relativeFolder, bool isSelected, bool includeSubdirectories)
+    {
+        if (!TryNormalizeRelativeFolder(relativeFolder, out var folder))
+        {
+            StatusText = Res.VM_FolderSelectionInvalid;
+            return 0;
+        }
+
+        string prefix = folder.Length == 0 ? string.Empty : folder + "\\";
+        int matched = 0;
+        foreach (var item in FileItems)
+        {
+            var filePath = NormalizeRelativeFilePath(item.RelativePath);
+            if (filePath.Length == 0)
+                continue;
+            if (prefix.Length > 0 && !filePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!includeSubdirectories && filePath.IndexOf('\\', prefix.Length) >= 0)
+                continue;
+
+            matched++;
+            if (item.IsSelected != isSelected)
+                item.IsSelected = isSelected;
+        }
+
+        string folderLabel = folder.Length == 0 ? Res.VM_RootFolderName : folder;
+        string scopeLabel = includeSubdirectories ? Res.VM_FolderScopeRecursive : Res.VM_FolderScopeDirect;
+        StatusText = string.Format(
+            isSelected ? Res.VM_FolderFilesChecked : Res.VM_FolderFilesUnchecked,
+            matched, folderLabel, scopeLabel);
+        return matched;
+    }
+
+    /// <summary>Converts an absolute folder path to a clean relative directory under
+    /// SourceFolderPath. Returns false for paths outside the source folder (including
+    /// sibling-prefix lookalikes such as source2 next to source).</summary>
+    internal bool TryGetRelativeFolderUnderSource(string? folderFullPath, out string relativeFolder)
+    {
+        relativeFolder = string.Empty;
+        if (string.IsNullOrWhiteSpace(SourceFolderPath) || string.IsNullOrWhiteSpace(folderFullPath))
+            return false;
+
+        string rootFull, folderFull;
+        try
+        {
+            rootFull = Path.GetFullPath(SourceFolderPath);
+            folderFull = Path.GetFullPath(folderFullPath).TrimEnd('\\');
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        string rootTrimmed = rootFull.TrimEnd('\\');
+        bool isRoot = string.Equals(rootTrimmed, folderFull, StringComparison.OrdinalIgnoreCase);
+        bool isChild = folderFull.StartsWith(rootTrimmed + "\\", StringComparison.OrdinalIgnoreCase);
+        if (!isRoot && !isChild)
+            return false;
+
+        string relative = isRoot ? string.Empty : PathHelper.GetRelativePath(rootFull, folderFull);
+        if (!TryNormalizeRelativeFolder(relative, out var normalized))
+            return false;
+
+        relativeFolder = normalized;
+        return true;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUncheckSpecifiedFolder))]
+    private void UncheckSpecifiedFolder()
+    {
+        if (string.IsNullOrWhiteSpace(SourceFolderPath) || !Directory.Exists(SourceFolderPath))
+        {
+            StatusText = Res.VM_SelectValidFolder;
+            return;
+        }
+
+        string sourceFull;
+        try
+        {
+            sourceFull = Path.GetFullPath(SourceFolderPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            StatusText = Res.VM_SelectValidFolder;
+            return;
+        }
+
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = Res.VM_UncheckFolderDialogDescription,
+            SelectedPath = sourceFull,
+            ShowNewFolderButton = false
+        };
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK ||
+            string.IsNullOrWhiteSpace(dialog.SelectedPath))
+            return;
+
+        if (!TryGetRelativeFolderUnderSource(dialog.SelectedPath, out var relativeFolder))
+        {
+            MessageBox.Show(
+                Res.VM_UncheckFolderOutsideSource,
+                Res.Ui_UncheckFolderDialogTitle,
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var scopeChoice = MessageBox.Show(
+            Res.VM_UncheckFolderScopePrompt,
+            Res.Ui_UncheckFolderDialogTitle,
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question,
+            MessageBoxResult.Cancel);
+        bool includeSubdirectories = scopeChoice switch
+        {
+            MessageBoxResult.Yes => true,
+            MessageBoxResult.No => false,
+            _ => false
+        };
+        if (scopeChoice != MessageBoxResult.Yes && scopeChoice != MessageBoxResult.No)
+            return;
+
+        SetRelativeFolderFilesSelected(relativeFolder, isSelected: false, includeSubdirectories);
+    }
+
+    private static string NormalizeRelativeFilePath(string? relativePath)
+    {
+        var path = (relativePath ?? string.Empty).Trim().Replace('/', '\\');
+        while (path.StartsWith(".\\", StringComparison.Ordinal))
+            path = path.Substring(2);
+        return path;
+    }
+
+    private static bool TryNormalizeRelativeFolder(string? relativeFolder, out string folder)
+    {
+        folder = string.Empty;
+        if (relativeFolder == null)
+            return true;
+
+        var path = relativeFolder.Trim();
+        if (path.Length == 0)
+            return true;
+        path = path.Replace('/', '\\');
+        while (path.StartsWith(".\\", StringComparison.Ordinal))
+            path = path.Substring(2);
+        path = path.TrimEnd('\\');
+        if (path.Length == 0 || path == ".")
+            return true;
+
+        // Reject rooted paths, drive-relative paths ("C:foo") and ".." escapes.
+        if (path[0] == '\\' || (path.Length >= 2 && path[1] == ':'))
+            return false;
+
+        var parts = new List<string>();
+        foreach (var segment in path.Split('\\'))
+        {
+            if (segment.Length == 0 || segment == ".")
+                continue;
+            if (segment == "..")
+                return false;
+            parts.Add(segment);
+        }
+
+        folder = string.Join("\\", parts);
+        return true;
     }
 
     [RelayCommand]

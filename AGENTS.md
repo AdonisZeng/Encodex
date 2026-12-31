@@ -63,6 +63,12 @@ Encodex.slnx
 - **重复转换安全**：原地转换成功后自动重新检测被改写文件的编码（`MainViewModel.RefreshDetectedEncodingsAsync`，
   仅 `overwriteInPlace`、仅 `Success` 项、后台线程执行）；刷新失败则置 `HasConverted` 锁定「执行转换」
   （`CanConvert`）直至重新扫描。`Reset` 会清空 `_unmatchedFiles` / `HasConverted` / `IsOverwriteInPlace` / `SelectedFileItem`。
+- **纯 ASCII 与 UTF-8 无 BOM 的字节同一性**：无 BOM 且全部字节均 `< 0x80`（无 NUL）的文本字节序列既是
+  US-ASCII 也是合法 UTF-8；`EncodingDetector` 按契约返回 `us-ascii`（CP 20127），即使刚成功转为 UTF-8 无 BOM，
+  重扫仍显示 `us-ascii`（含非 ASCII 字符时才显示 `UTF-8 (无 BOM)`）。不要把 `AsciiName` 改成 `UTF-8 (无 BOM)`，
+  它是检测、手动纠错下拉框与 `ResolveName` 共用的源编码键。转换器对「目标 UTF-8 无 BOM 且解码文本仅含非 NUL
+  ASCII 字符」在 `StatusMessage`（详情列/报告）写明兼容说明。报告页「扫描结果目录」走 `ScanOutputCommand`
+  扫描 `Summary.OutputPath`；「返回配置（重置列表）」才走 `ResetCommand`（不自动扫描任何目录）。
 - **防乱码第一原则（检测与转换的硬性契约，改动前必读）**：
   - 检测（`EncodingDetector`）：BOM 优先 → 含 NUL 走严格 UTF-32/16 + 文本门限（不过则判 `IsBinary`，绝不改写）→ 纯 ASCII
     返回 `"us-ascii"` → 其余非 NUL 文本走**多候选严格解码 + 语言/字频均分打分 + 按非 ASCII 字节证据量缩放的 Ude 先验**。
@@ -99,6 +105,14 @@ Encodex.slnx
 - 扩展名校验统一走纯函数 `ExtensionProfile.TryNormalize`（共享于 `MainViewModel.TryAddExtension` 与 CLI），
   去重以 `ExtensionOptions` 为准，不再有第二份易失同步的 profile 状态；`Matches` 用大小写不敏感的
   `HashSet` 常数级查找；`FileScanner.SkippedDirectories` 同样是 `HashSet`。
+- **文件列表按文件夹批量勾选/取消**：核心逻辑在 `MainViewModel.SetRelativeFolderFilesSelected`（相对源目录的
+  文件夹路径，`""`/`.` 表示源根目录）与 `TryGetRelativeFolderUnderSource`（拒绝源目录外路径）；匹配统一
+  规范化 `/`→`\`、忽略大小写并按目录段边界判断（`src` 不得匹配 `src2`）。右键行菜单通过行 `Tag`（绑定所属
+  `DataGrid.DataContext`；不要在 `RowStyle` 内 `x:Reference` 外层 `FilesGrid`，WPF 会报循环依赖）桥接 VM 的 4 个
+  文件夹勾选命令；工具栏「取消指定文件夹…」走文件夹选择框 + YesNoCancel 子目录范围确认。
+  右键选行用 `FilesGrid.AddHandler(Mouse.PreviewMouseDownEvent, ..., handledEventsToo: true)` 并判断
+  `e.ChangedButton == MouseButton.Right`：WPF 的 `PreviewMouseRightButtonDownEvent` 是 `Direct` 路由事件，
+  在子元素上触发不会传递到 `DataGrid`，订阅它会导致容器右键处理器永远不执行。
 - 大目录扫描列表用 `RangeObservableCollection<FileConversionItem>` 的 `AddRange` 一次填充（单次 UI 通知）。
 - GUI 单实例：`App.xaml.cs` 在 **`--cli` 早返回之后**创建 `Local\Encodex-SingleInstance` Mutex，无头 CLI/脚本不受限。
 - 检测编码可在文件列表手动纠正（DataGrid 可编辑列，候选见 `MainViewModel.AvailableDetectedEncodings`）。

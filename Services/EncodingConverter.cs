@@ -294,6 +294,7 @@ public class EncodingConverter
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
 
         string? tempPath = null;
+        bool outputIsAsciiOnly = false;
         // Set when a failed swap left the destination missing: the scratch file then
         // holds the only surviving copy of the content and must not be cleaned up.
         var keepTemp = false;
@@ -389,7 +390,8 @@ public class EncodingConverter
                 var capturedTimestamps = overwriteInPlace ? TryCaptureTimestamps(sourcePath) : null;
 
                 tempPath = MakeScratchPath(outputPath, TempExtension);
-                await ConvertFileAsync(sourceStream, tempPath, sourceEncoding, target, targetPreamble, cancellationToken);
+                outputIsAsciiOnly = await ConvertFileCoreAsync(
+                    sourceStream, tempPath, sourceEncoding, target, targetPreamble, cancellationToken);
 
                 sourceStream.Dispose();
                 sourceStream = null;
@@ -419,6 +421,12 @@ public class EncodingConverter
             }
 
             item.Status = ConversionStatus.Success;
+            // A BOM-less UTF-8 file made only of ASCII characters is byte-for-byte
+            // identical to an ASCII file. EncodingDetector intentionally reports
+            // those bytes as "us-ascii" on the next scan, which otherwise looks like
+            // the conversion failed. Explain it in the details/report column.
+            if (outputIsAsciiOnly && !targetHasBom && target.CodePage == 65001)
+                item.StatusMessage = Res.Conv_AsciiIsUtf8NoBom;
             return ConvertOutcome.Success;
         }
         catch (OperationCanceledException)
@@ -558,6 +566,19 @@ public class EncodingConverter
         Encoding targetEncoding,
         byte[] targetPreamble,
         CancellationToken cancellationToken)
+        => await ConvertFileCoreAsync(
+            sourceStream, tempPath, sourceEncoding, targetEncoding, targetPreamble, cancellationToken);
+
+    /// <summary>Runs the streaming decode/re-encode and returns true when the
+    /// decoded text contained only ASCII characters (so a BOM-less UTF-8 target
+    /// produced pure ASCII bytes).</summary>
+    private static async Task<bool> ConvertFileCoreAsync(
+        Stream sourceStream,
+        string tempPath,
+        Encoding sourceEncoding,
+        Encoding targetEncoding,
+        byte[] targetPreamble,
+        CancellationToken cancellationToken)
     {
         // The caller owns the stream (it was opened once for both the BOM check and
         // this conversion), so it must be left open here.
@@ -587,6 +608,7 @@ public class EncodingConverter
         using var writer = new StreamWriter(output, targetEncoding, BufferSize, leaveOpen: false);
         var buffer = new char[BufferSize];
         int charsRead;
+        bool hasNonAscii = false;
         // StreamReader.ReadAsync has no CancellationToken overload on .NET Framework,
         // so the token is observed before each buffer is re-encoded: a large file
         // then aborts within one buffer instead of after the whole file.
@@ -598,9 +620,23 @@ public class EncodingConverter
             // binary data) — never emit NUL-poisoned "text" silently.
             if (!IsUtf16Or32(sourceEncoding) && ContainsNullChar(buffer, charsRead))
                 throw new DecoderFallbackException();
+            if (!hasNonAscii)
+            {
+                for (int i = 0; i < charsRead; i++)
+                {
+                    // U+0000 is numerically < 0x80, but Encodex's detector classifies
+                    // NUL-containing output as UTF-16/32 or binary, never us-ascii.
+                    if (buffer[i] == '\0' || buffer[i] > 0x7F)
+                    {
+                        hasNonAscii = true;
+                        break;
+                    }
+                }
+            }
             await writer.WriteAsync(buffer, 0, charsRead);
         }
         await writer.FlushAsync();
+        return !hasNonAscii;
     }
 
     private static bool ContainsNullChar(char[] buffer, int count)
